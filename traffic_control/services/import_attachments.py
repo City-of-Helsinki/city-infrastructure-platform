@@ -27,6 +27,7 @@ from traffic_control.services.virus_scan import (
     add_virus_scan_errors_to_auditlog,
     clam_av_scan,
     get_error_details_message,
+    VirusScanSource,
 )
 from traffic_control.utils import get_illegal_file_types
 
@@ -334,7 +335,7 @@ def stage_import_attachments(uploaded_files: Sequence[File], user: Any = None, m
     virus_scan_errors = clam_av_scan([("FILES", f) for f in uploaded_files])["errors"]
     if virus_scan_errors:
         if model is not None:
-            add_virus_scan_errors_to_auditlog(virus_scan_errors, user, model, object_id=None)
+            add_virus_scan_errors_to_auditlog(virus_scan_errors, user, model, source=VirusScanSource.IMPORT)
         raise ValidationError(
             _("Virus scan failure: %(details)s") % {"details": get_error_details_message(virus_scan_errors)}
         )

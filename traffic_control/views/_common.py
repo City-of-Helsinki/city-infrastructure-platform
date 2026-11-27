@@ -22,6 +22,7 @@ from traffic_control.services.virus_scan import (
     add_virus_scan_errors_to_auditlog,
     get_error_details_message,
     VirusScanError,
+    VirusScanSource,
 )
 from traffic_control.utils import get_file_upload_obstacles
 
@@ -174,7 +175,7 @@ class FileUploadViews(GenericViewSet):
         return self.file_serializer
 
     def _virus_scan_failure_response(
-        self, request: Request, virus_scan_errors: list[VirusScanError], model: type[Model]
+        self, request: Request, virus_scan_errors: list[VirusScanError], parent: Model
     ) -> Response:
         """Write virus scan errors to the audit log and return them as a 400 response.
 
@@ -184,12 +185,18 @@ class FileUploadViews(GenericViewSet):
         Args:
             request: The current request.
             virus_scan_errors: Errors of the virus scan.
-            model: Model the log entries are written for.
+            parent: Object the files were uploaded to.
 
         Returns:
             400 response with the virus scan failure message.
         """
-        add_virus_scan_errors_to_auditlog(virus_scan_errors, request.user, model, object_id=None)
+        add_virus_scan_errors_to_auditlog(
+            virus_scan_errors,
+            request.user,
+            parent,
+            source=VirusScanSource.API,
+            file_model=self.file_queryset.model,
+        )
         return Response(
             [f"Virus scan failure: {get_error_details_message(virus_scan_errors)}"],
             status=status.HTTP_400_BAD_REQUEST,
@@ -213,7 +220,7 @@ class FileUploadViews(GenericViewSet):
         if illegal_file_types:
             raise ValidationError(f"Illegal file types: {illegal_file_types}")
         if virus_scan_errors:
-            return self._virus_scan_failure_response(request, virus_scan_errors, type(obj))
+            return self._virus_scan_failure_response(request, virus_scan_errors, obj)
 
         # Pass the pre-fetched parent instance via context so that
         # FileProxySerializerMixin can replace the FK field with a
@@ -266,7 +273,8 @@ class FileUploadViews(GenericViewSet):
             if illegal_file_types:
                 raise ValidationError(f"Illegal file types: {illegal_file_types}")
             if virus_scan_errors:
-                return self._virus_scan_failure_response(request, virus_scan_errors, type(instance))
+                parent = getattr(instance, self.get_file_relation())
+                return self._virus_scan_failure_response(request, virus_scan_errors, parent)
 
             serializer_class = self.get_file_serializer()
             serializer = serializer_class(

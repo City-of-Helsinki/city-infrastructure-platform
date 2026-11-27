@@ -252,8 +252,19 @@ def test_file_upload_with_virus(factory, model_class, url_name, mock_api):
     log_entry = LogEntry.objects.get(changes="virusscan")
     assert log_entry.actor == user
     assert log_entry.content_type == ContentType.objects.get_for_model(model_class)
+    assert log_entry.object_pk == str(obj.pk)
+    assert log_entry.object_repr == str(obj)
     # Request id is added to the data by logger_extra
-    assert log_entry.additional_data.items() >= {"detail": "file1.txt is infected", "viruses": ["koli"]}.items()
+    assert (
+        log_entry.additional_data.items()
+        >= {
+            "detail": "file1.txt is infected",
+            "viruses": ["koli"],
+            "file_name": "file1.txt",
+            "source": "api",
+            "file_model": obj.files.model._meta.label_lower,
+        }.items()
+    )
 
 
 @pytest.mark.django_db
@@ -283,7 +294,10 @@ def test_file_patch_with_virus(mock_api: requests_mock.Mocker) -> None:
 
     log_entry = LogEntry.objects.get(changes="virusscan")
     assert log_entry.actor == user
-    assert log_entry.additional_data["detail"] == "file1.txt is infected"
+    assert log_entry.content_type == ContentType.objects.get_for_model(TrafficSignReal)
+    assert log_entry.object_pk == str(obj.pk)
+    assert log_entry.additional_data["source"] == "api"
+    assert log_entry.additional_data["file_model"] == "traffic_control.trafficsignrealfile"
 
 
 @pytest.mark.django_db
