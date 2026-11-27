@@ -3,6 +3,8 @@ import uuid
 
 import pytest
 import requests_mock
+from auditlog.models import LogEntry
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from rest_framework import status
@@ -245,7 +247,43 @@ def test_file_upload_with_virus(factory, model_class, url_name, mock_api):
     assert post_response.status_code == status.HTTP_400_BAD_REQUEST
     assert model_class.objects.count() == 1
     assert obj.files.count() == 0
-    assert post_response.json()[0] == "Virus scan failure: file1.txt is infected"
+    assert post_response.json() == ["Virus scan failure: file1.txt is infected"]
+
+    log_entry = LogEntry.objects.get(changes="virusscan")
+    assert log_entry.actor == user
+    assert log_entry.content_type == ContentType.objects.get_for_model(model_class)
+    # Request id is added to the data by logger_extra
+    assert log_entry.additional_data.items() >= {"detail": "file1.txt is infected", "viruses": ["koli"]}.items()
+
+
+@pytest.mark.django_db
+def test_file_patch_with_virus(mock_api: requests_mock.Mocker) -> None:
+    user = get_user("test_superuser", admin=True)
+    api_client = get_api_client(user)
+    obj = TrafficSignRealFactory()
+    file_obj = TrafficSignRealFile.objects.create(
+        file=SimpleUploadedFile("original.txt", b"Original"), traffic_sign_real=obj
+    )
+
+    mock_api.post(
+        get_clam_av_scan_url("v1"),
+        status_code=200,
+        json={"data": {"result": [{"is_infected": True, "name": "file1.txt", "viruses": ["koli"]}]}},
+    )
+    patch_response = api_client.patch(
+        reverse("v1:trafficsignreal-change-file", kwargs={"pk": obj.pk, "file_pk": file_obj.pk}),
+        data={"file": SimpleUploadedFile("file1.txt", b"Does not matter")},
+        format="multipart",
+    )
+
+    file_obj.refresh_from_db()
+    assert patch_response.status_code == status.HTTP_400_BAD_REQUEST
+    assert patch_response.json() == ["Virus scan failure: file1.txt is infected"]
+    assert file_obj.file.name.endswith("original.txt")
+
+    log_entry = LogEntry.objects.get(changes="virusscan")
+    assert log_entry.actor == user
+    assert log_entry.additional_data["detail"] == "file1.txt is infected"
 
 
 @pytest.mark.django_db
