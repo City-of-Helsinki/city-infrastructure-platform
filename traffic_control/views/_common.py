@@ -1,6 +1,6 @@
 from django.contrib.contenttypes.models import ContentType
 from django.core import exceptions
-from django.db.models import Prefetch
+from django.db.models import Model, Prefetch
 from django.utils.translation import gettext_lazy as _
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
@@ -11,13 +11,18 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import DjangoModelPermissionsOrAnonReadOnly
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from traffic_control.mixins import AuditLoggingMixin
 from traffic_control.permissions import ObjectInsideOperationalAreaOrAnonReadOnly
 from traffic_control.schema import geo_format_parameter
-from traffic_control.services.virus_scan import add_virus_scan_errors_to_auditlog, get_error_details_message
+from traffic_control.services.virus_scan import (
+    add_virus_scan_errors_to_auditlog,
+    get_error_details_message,
+    VirusScanError,
+)
 from traffic_control.utils import get_file_upload_obstacles
 
 __all__ = (
@@ -168,6 +173,28 @@ class FileUploadViews(GenericViewSet):
     def get_file_serializer(self):
         return self.file_serializer
 
+    def _virus_scan_failure_response(
+        self, request: Request, virus_scan_errors: list[VirusScanError], model: type[Model]
+    ) -> Response:
+        """Write virus scan errors to the audit log and return them as a 400 response.
+
+        The error must be returned as a response, not raised: DRF's exception handler marks the request's
+        transaction (``ATOMIC_REQUESTS``) for rollback, which would discard the audit log entries.
+
+        Args:
+            request: The current request.
+            virus_scan_errors: Errors of the virus scan.
+            model: Model the log entries are written for.
+
+        Returns:
+            400 response with the virus scan failure message.
+        """
+        add_virus_scan_errors_to_auditlog(virus_scan_errors, request.user, model, object_id=None)
+        return Response(
+            [f"Virus scan failure: {get_error_details_message(virus_scan_errors)}"],
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     @action(
         methods=("POST",),
         detail=True,
@@ -186,8 +213,7 @@ class FileUploadViews(GenericViewSet):
         if illegal_file_types:
             raise ValidationError(f"Illegal file types: {illegal_file_types}")
         if virus_scan_errors:
-            add_virus_scan_errors_to_auditlog(virus_scan_errors, request.user, type(obj), object_id=None)
-            raise ValidationError(f"Virus scan failure: {get_error_details_message(virus_scan_errors)}")
+            return self._virus_scan_failure_response(request, virus_scan_errors, type(obj))
 
         # Pass the pre-fetched parent instance via context so that
         # FileProxySerializerMixin can replace the FK field with a
@@ -240,8 +266,7 @@ class FileUploadViews(GenericViewSet):
             if illegal_file_types:
                 raise ValidationError(f"Illegal file types: {illegal_file_types}")
             if virus_scan_errors:
-                add_virus_scan_errors_to_auditlog(virus_scan_errors, request.user, type(instance), object_id=None)
-                raise ValidationError(f"Virus scan failure: {get_error_details_message(virus_scan_errors)}")
+                return self._virus_scan_failure_response(request, virus_scan_errors, type(instance))
 
             serializer_class = self.get_file_serializer()
             serializer = serializer_class(
