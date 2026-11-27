@@ -175,9 +175,15 @@ msgstr "Päivitetyt lisäkilvet"
 msgid "Additional user information"
 msgstr "Lisätiedot käyttäjästä"
 
+msgid "Admin"
+msgstr "Ylläpitonäkymä"
+
 # AI translation - needs human review
 msgid "Admin Notifications"
 msgstr "Ylläpidon ilmoitukset"
+
+msgid "Admin import"
+msgstr "Tuonti ylläpitonäkymässä"
 
 msgid "Aerial"
 msgstr "Antenni"
@@ -2614,6 +2620,9 @@ msgstr "Painonappi"
 
 msgid "Quality requirements fulfilled"
 msgstr "Hoidon laatuvaatimusten mukainen"
+
+msgid "REST API"
+msgstr "REST-rajapinta"
 
 msgid "RFID"
 msgstr "RFID"

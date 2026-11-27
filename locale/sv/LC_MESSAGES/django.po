@@ -181,8 +181,16 @@ msgid "Additional user information"
 msgstr "Ytterligare information om användaren"
 
 # AI translation - needs human review
+msgid "Admin"
+msgstr "Admin"
+
+# AI translation - needs human review
 msgid "Admin Notifications"
 msgstr "Administratörsaviseringar"
+
+# AI translation - needs human review
+msgid "Admin import"
+msgstr "Import i admin"
 
 msgid "Aerial"
 msgstr "Antenn"
@@ -2672,6 +2680,10 @@ msgstr "Tryckknapp"
 
 msgid "Quality requirements fulfilled"
 msgstr "Kvalitetskrav uppfyllda"
+
+# AI translation - needs human review
+msgid "REST API"
+msgstr "REST-API"
 
 msgid "RFID"
 msgstr "RFID"

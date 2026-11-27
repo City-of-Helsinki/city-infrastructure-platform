@@ -36,7 +36,11 @@ from traffic_control.models import (
     TrafficSignPlan,
     TrafficSignReal,
 )
-from traffic_control.services.virus_scan import add_virus_scan_errors_to_auditlog, get_error_details_message
+from traffic_control.services.virus_scan import (
+    add_virus_scan_errors_to_auditlog,
+    get_error_details_message,
+    VirusScanSource,
+)
 from traffic_control.utils import get_file_upload_obstacles, get_icon_upload_obstacles
 from traffic_control.validators import get_structured_content_errors, validate_location_ewkt
 
@@ -570,7 +574,13 @@ class AbstractDeviceTypeIconForm(forms.ModelForm):
                 raise ValidationError(_(f"Illegal file types: {', '.join(illegal_file_types)}"))
 
             if virus_scan_errors:
-                add_virus_scan_errors_to_auditlog(virus_scan_errors, None, self._meta.model, None)
+                add_virus_scan_errors_to_auditlog(
+                    virus_scan_errors,
+                    None,
+                    self.instance,
+                    source=VirusScanSource.ADMIN,
+                    file_model=self._meta.model,
+                )
                 raise ValidationError(_(f"Virus scan failure: {get_error_details_message(virus_scan_errors)}"))
         return cleaned_data
 
@@ -678,6 +688,12 @@ class CityInfraFileUploadFormset(BaseInlineFormSet):
             if illegal_file_types:
                 raise ValidationError(f"Illegal file types: {illegal_file_types}")
             if virus_scan_errors:
-                add_virus_scan_errors_to_auditlog(virus_scan_errors, None, self.model, None)
+                add_virus_scan_errors_to_auditlog(
+                    virus_scan_errors,
+                    None,
+                    self.instance,
+                    source=VirusScanSource.ADMIN,
+                    file_model=self.model,
+                )
                 raise ValidationError(f"Virus scan failure: {get_error_details_message(virus_scan_errors)}")
         super().clean()
