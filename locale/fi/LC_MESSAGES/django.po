@@ -3788,6 +3788,9 @@ msgstr "Päivittäjä"
 msgid "Updated date"
 msgstr "Päivitetty-aikaleima"
 
+msgid "Uploaded from"
+msgstr "Lataustapa"
+
 msgid "Upper corridor fire-hydrant"
 msgstr "Palopostiasema"
 
@@ -3938,13 +3941,29 @@ msgstr "Näytä kartta"
 msgid "View related"
 msgstr "Näytä liittyvät"
 
+msgid "Virus scan"
+msgstr "Virustarkistus"
+
+#, python-format
+msgid "Virus scan failure: %(detail)s (%(viruses)s)"
+msgstr "Virustarkistus epäonnistui: %(detail)s (%(viruses)s)"
+
 #, python-format
 msgid "Virus scan failure: %(details)s"
-msgstr ""
+msgstr "Virustarkistus epäonnistui: %(details)s"
 
 msgid "Virus scan failure: {get_error_details_message(virus_scan_errors)}"
 msgstr ""
 "Virustarkistus epäonnistui: {get_error_details_message(virus_scan_errors)}"
+
+msgid "Virus scan failures"
+msgstr "Epäonnistuneet virustarkistukset"
+
+msgid "Virus scan result"
+msgstr "Virustarkistuksen tulos"
+
+msgid "Viruses"
+msgstr "Virukset"
 
 msgid "Visual representation"
 msgstr "Visuaalinen esitys"
