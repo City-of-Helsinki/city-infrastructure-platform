@@ -3864,6 +3864,10 @@ msgstr "Uppdaterades av"
 msgid "Updated date"
 msgstr "Uppdateringsdatum"
 
+# AI translation - needs human review
+msgid "Uploaded from"
+msgstr "Uppladdad från"
+
 msgid "Upper corridor fire-hydrant"
 msgstr "Väggbrandpost"
 
@@ -4014,13 +4018,32 @@ msgstr "Visa karta"
 msgid "View related"
 msgstr "Visa relaterade"
 
+msgid "Virus scan"
+msgstr "Viruskontroll"
+
+#, python-format
+msgid "Virus scan failure: %(detail)s (%(viruses)s)"
+msgstr "Viruskontroll misslyckades: %(detail)s (%(viruses)s)"
+
 #, python-format
 msgid "Virus scan failure: %(details)s"
-msgstr ""
+msgstr "Viruskontroll misslyckades: %(details)s"
 
 msgid "Virus scan failure: {get_error_details_message(virus_scan_errors)}"
 msgstr ""
 "Viruskontroll misslyckades: {get_error_details_message(virus_scan_errors)}"
+
+# AI translation - needs human review
+msgid "Virus scan failures"
+msgstr "Misslyckade viruskontroller"
+
+# AI translation - needs human review
+msgid "Virus scan result"
+msgstr "Resultat av viruskontrollen"
+
+# AI translation - needs human review
+msgid "Viruses"
+msgstr "Virus"
 
 msgid "Visual representation"
 msgstr "Visuell presentation"
