@@ -16,6 +16,7 @@ from traffic_control.admin.audit_log import AuditLogHistoryAdmin
 from traffic_control.admin.common import (
     OperationalAreaListFilter,
     PlanReplacementListFilterMixin,
+    ReadOnlyDeviceTypeInlineBase,
     ReplacedByInline,
     ReplacesInline,
     TrafficControlOperationInlineBase,
@@ -73,53 +74,12 @@ shared_initial_values = {
 }
 
 
-class BaseAdditionalSignInline(admin.TabularInline, PreviewDeviceTypeRelationMixin, FormattedContentsAdminMixin):
-    model = None
-    fields = (
-        "id",
-        "device_type_preview",
-        "content",
-        "additional_information",
-    )
-    readonly_fields = (
-        "id",
-        "device_type_preview",
-        "content",
-        "additional_information",
-    )
-    extra = 0
-    ordering = ("height",)
-    show_change_link = True
-    can_delete = False
-
-    def has_add_permission(self, request, obj):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        """Prevent changes to related objects."""
-        return False
-
-    def save_model(self, request, obj, form, change):
-        """Override to prevent saving."""
-        pass
-
-    def save_formset(self, request, form, formset, change):
-        """Override to prevent saving formset."""
-        pass
-
-
-class AdditionalSignRealInline(BaseAdditionalSignInline):
+class AdditionalSignRealInline(FormattedContentsAdminMixin, ReadOnlyDeviceTypeInlineBase):
     model = AdditionalSignReal
     verbose_name = _("Additional Sign Real")
     verbose_name_plural = _("Additional Sign Reals")
-
-    # Generated for AdditionalSignRealInline at 2026-02-23 08:28:59+00:00
-    def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        return qs.select_related(
-            "device_type",  # n:1 relation in readonly_fields (via content -> get_content_s_rows), readonly_fields (via device_type_preview -> TrafficControlDeviceTypeIcon.__str__) # noqa: E501
-            "device_type__icon_file",  # n:1 relation chain in readonly_fields (via device_type_preview -> TrafficControlDeviceTypeIcon.__str__) # noqa: E501
-        )
+    identity_fields = ("device_type_preview", "content", "additional_information")
+    ordering = ("-is_active", "height")
 
 
 @admin.register(AdditionalSignPlanFile)
@@ -531,15 +491,9 @@ class AdditionalSignRealAdmin(
         return qs
 
 
-class AdditionalSignPlanInline(BaseAdditionalSignInline):
+class AdditionalSignPlanInline(FormattedContentsAdminMixin, ReadOnlyDeviceTypeInlineBase):
     model = AdditionalSignPlan
     verbose_name = _("Additional Sign Plan")
     verbose_name_plural = _("Additional Sign Plans")
-
-    # Generated for AdditionalSignPlanInline at 2026-02-23 08:25:03+00:00
-    def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        return qs.select_related(
-            "device_type",  # n:1 relation in readonly_fields (via content -> get_content_s_rows), readonly_fields (via device_type_preview -> TrafficControlDeviceTypeIcon.__str__) # noqa: E501
-            "device_type__icon_file",  # n:1 relation chain in readonly_fields (via device_type_preview -> TrafficControlDeviceTypeIcon.__str__) # noqa: E501
-        )
+    identity_fields = ("device_type_preview", "content", "additional_information")
+    ordering = ("-is_active", "height")

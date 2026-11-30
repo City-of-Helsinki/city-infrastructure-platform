@@ -14,6 +14,7 @@ from traffic_control.admin.admin_filters import as_dropdown
 from traffic_control.admin.audit_log import AuditLogHistoryAdmin
 from traffic_control.admin.common import (
     PlanReplacementListFilterMixin,
+    ReadOnlyDeviceTypeInlineBase,
     ReplacedByInline,
     ReplacesInline,
     TrafficControlOperationInlineBase,
@@ -98,18 +99,11 @@ class RoadMarkingPlanFileInline(admin.TabularInline):
     formset = CityInfraFileUploadFormset
 
 
-class RoadMarkinRealInline(admin.TabularInline, PreviewDeviceTypeRelationMixin):
+class RoadMarkinRealInline(ReadOnlyDeviceTypeInlineBase):
     model = RoadMarkingReal
     verbose_name = _("Road Marking Real")
-    verbose_name_plural = _("Road Marking Real")
-    fields = ("id", "device_type_preview", "color")
-    readonly_fields = ("id", "device_type_preview", "color")
-    show_change_link = True
-    can_delete = False
-    extra = 0
-
-    def has_add_permission(self, request, obj):
-        return False
+    verbose_name_plural = _("Road Marking Reals")
+    identity_fields = ("device_type_preview", "color")
 
 
 class RoadMarkingPlanReplacesInline(ReplacesInline):

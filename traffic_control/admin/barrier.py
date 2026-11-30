@@ -14,6 +14,7 @@ from traffic_control.admin.admin_filters import as_dropdown
 from traffic_control.admin.audit_log import AuditLogHistoryAdmin
 from traffic_control.admin.common import (
     PlanReplacementListFilterMixin,
+    ReadOnlyDeviceTypeInlineBase,
     ReplacedByInline,
     ReplacesInline,
     TrafficControlOperationInlineBase,
@@ -90,18 +91,11 @@ class BarrierPlanFileInline(admin.TabularInline):
     formset = CityInfraFileUploadFormset
 
 
-class BarrierRealInline(admin.TabularInline):
+class BarrierRealInline(ReadOnlyDeviceTypeInlineBase):
     model = BarrierReal
     verbose_name = _("Barrier real")
     verbose_name_plural = _("Barrier reals")
-    fields = ("id", "connection_type", "device_type")
-    readonly_fields = ("id", "connection_type", "device_type")
-    show_change_link = True
-    can_delete = False
-    extra = 0
-
-    def has_add_permission(self, request, obj):
-        return False
+    identity_fields = ("device_type_preview", "connection_type")
 
 
 class BarrierPlanReplacesInline(ReplacesInline):

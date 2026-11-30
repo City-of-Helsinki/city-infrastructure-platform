@@ -1,12 +1,14 @@
 from django.contrib.admin import SimpleListFilter
 from django.contrib.gis import admin
 from django.db import models
+from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
 from traffic_control.admin.utils import PermissionInlineMixin
 from traffic_control.enums import DeviceTypeTargetModel, TRAFFIC_SIGN_TYPE_CHOICES
+from traffic_control.mixins import PreviewDeviceTypeRelationMixin
 from traffic_control.models import OperationalArea, OperationType
 from traffic_control.services.common import get_all_not_replaced_plans, get_all_replaced_plans
 
@@ -263,6 +265,103 @@ class OperationTypeAdmin(admin.ModelAdmin):
 class TrafficControlOperationInlineBase(admin.TabularInline):
     extra = 0
     readonly_fields = ("created_by", "created_at", "updated_by", "updated_at")
+
+
+class ReadOnlyDeviceInlineBase(admin.TabularInline):
+    """Read-only inline that lists related device objects (e.g. the reals of a plan) on an admin change page.
+
+    Subclasses set ``model`` and ``verbose_name``/``verbose_name_plural``, and may set ``identity_fields`` to the
+    columns that identify the object (e.g. device type). Every column is read-only. Active objects are listed first.
+
+    The UUID is shown through ``object_id`` because a tabular inline renders the primary key field as a hidden column.
+    """
+
+    identity_fields: tuple[str, ...] = ()
+    status_fields: tuple[str, ...] = ("lifecycle", "is_active", "deleted_at")
+    related_fields: tuple[str, ...] = ()
+    ordering = ("-is_active", "-created_at")
+    show_change_link = True
+    can_delete = False
+    extra = 0
+
+    def get_fields(self, request: HttpRequest, obj: models.Model | None = None) -> tuple[str, ...]:
+        """Returns the inline columns: the UUID, the identity fields and the status fields.
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (models.Model | None): The parent object being edited.
+
+        Returns:
+            tuple[str, ...]: The field names to display.
+        """
+        return "object_id", *self.identity_fields, *self.status_fields
+
+    def get_readonly_fields(self, request: HttpRequest, obj: models.Model | None = None) -> tuple[str, ...]:
+        """Makes every displayed column read-only.
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (models.Model | None): The parent object being edited.
+
+        Returns:
+            tuple[str, ...]: The read-only field names.
+        """
+        return self.get_fields(request, obj)
+
+    def get_queryset(self, request: HttpRequest) -> models.QuerySet:
+        """Returns the objects with the related objects shown in the columns fetched in the same query.
+
+        Args:
+            request (HttpRequest): The current request.
+
+        Returns:
+            models.QuerySet: The inline queryset.
+        """
+        queryset = super().get_queryset(request)
+        return queryset.select_related(*self.related_fields) if self.related_fields else queryset
+
+    @admin.display(description=_("UUID"))
+    def object_id(self, obj: models.Model) -> str:
+        """Returns the object's UUID for display.
+
+        Args:
+            obj (models.Model): The object being displayed.
+
+        Returns:
+            str: The primary key as a string.
+        """
+        return str(obj.pk)
+
+    def has_change_permission(self, request: HttpRequest, obj: models.Model | None = None) -> bool:
+        """Makes the inline view-only, so that saving the parent form never validates or writes the listed rows.
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (models.Model | None): The parent object being edited.
+
+        Returns:
+            bool: Always False.
+        """
+        return False
+
+    def has_add_permission(self, request: HttpRequest, obj: models.Model | None = None) -> bool:
+        """Disables adding objects through the inline.
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (models.Model | None): The parent object being edited.
+
+        Returns:
+            bool: Always False.
+        """
+        return False
+
+
+class ReadOnlyDeviceTypeInlineBase(PreviewDeviceTypeRelationMixin, ReadOnlyDeviceInlineBase):
+    """Read-only device inline for objects that have a device type, shown with its icon."""
+
+    identity_fields = ("device_type_preview",)
+    related_fields = ("device_type", "device_type__icon_file")
 
 
 class OperationalAreaListFilter(SimpleListFilter):

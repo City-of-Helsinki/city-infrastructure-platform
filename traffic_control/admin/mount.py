@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.contrib.admin import (
     ChoicesFieldListFilter,
     EmptyFieldListFilter,
@@ -6,6 +8,8 @@ from django.contrib.admin import (
 )
 from django.contrib.gis import admin
 from django.db import models
+from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from guardian.admin import GuardedModelAdmin
 from rangefilter.filters import DateRangeFilterBuilder
@@ -14,6 +18,7 @@ from traffic_control.admin.admin_filters import as_dropdown, HeightFilter
 from traffic_control.admin.audit_log import AuditLogHistoryAdmin
 from traffic_control.admin.common import (
     PlanReplacementListFilterMixin,
+    ReadOnlyDeviceInlineBase,
     ReplacedByInline,
     ReplacesInline,
     TrafficControlOperationInlineBase,
@@ -33,6 +38,7 @@ from traffic_control.forms import (
 from traffic_control.mixins import (
     EnumChoiceValueDisplayAdminMixin,
     Geometry3DFieldAdminMixin,
+    PreviewDeviceTypeRelationMixin,
     SoftDeleteAdminMixin,
     UpdatePlanLocationAdminMixin,
     UploadsFileProxyMixin,
@@ -47,9 +53,11 @@ from traffic_control.models import (
     MountRealFile,
     MountType,
     PortalType,
+    TrafficSignPlan,
 )
 from traffic_control.resources.common import CustomImportExportActionModelAdmin
 from traffic_control.resources.mount import MountPlanResource, MountPlanToRealTemplateResource, MountRealResource
+from traffic_control.services.mount import mount_plan_signs_by_height, MountPlanSign
 
 __all__ = (
     "MountPlanAdmin",
@@ -88,18 +96,12 @@ class MountPlanFileInline(admin.TabularInline):
     formset = CityInfraFileUploadFormset
 
 
-class MountRealInline(admin.TabularInline):
+class MountRealInline(ReadOnlyDeviceInlineBase):
     model = MountReal
     verbose_name = _("Mount Real")
     verbose_name_plural = _("Mount Reals")
-    fields = ("id", "mount_type")
-    readonly_fields = ("id", "mount_type")
-    show_change_link = True
-    can_delete = False
-    extra = 0
-
-    def has_add_permission(self, request, obj):
-        return False
+    identity_fields = ("mount_type",)
+    related_fields = ("mount_type",)
 
 
 class MountPlanReplacesInline(ReplacesInline):
@@ -112,6 +114,45 @@ class MountPlanReplacedByInline(ReplacedByInline):
 
 class MountPlanReplacementListFilter(PlanReplacementListFilterMixin, SimpleListFilter):
     plan_model = MountPlan
+
+
+SIGNS_BY_HEIGHT_TEMPLATE = "admin/traffic_control/mountplan/signs_by_height.html"
+
+
+def _sign_headers() -> list[str]:
+    """Returns the column headers of the mount plan's sign table.
+
+    Returns:
+        list[str]: The translated column headers.
+    """
+    field = TrafficSignPlan._meta.get_field
+    return [
+        _("UUID"),
+        _("Type"),
+        *(field(name).verbose_name for name in ("device_type", "height", "lifecycle", "is_active", "deleted_at")),
+    ]
+
+
+def _sign_row(sign: MountPlanSign) -> dict[str, Any]:
+    """Builds one row of the mount plan's sign table.
+
+    Args:
+        sign (MountPlanSign): The traffic sign plan or additional sign plan.
+
+    Returns:
+        dict[str, Any]: The values shown in the row.
+    """
+    meta = sign._meta
+    return {
+        "id": sign.pk,
+        "url": reverse(f"admin:{meta.app_label}_{meta.model_name}_change", args=[sign.pk]),
+        "type": meta.verbose_name,
+        "device_type_preview": PreviewDeviceTypeRelationMixin.device_type_preview(sign),
+        "height": sign.height,
+        "lifecycle": sign.lifecycle,
+        "is_active": sign.is_active,
+        "deleted_at": sign.deleted_at,
+    }
 
 
 @admin.register(MountPlan)
@@ -163,6 +204,7 @@ class MountPlanAdmin(
             },
         ),
         (_("Related models"), {"fields": ("plan",)}),
+        (_("Traffic sign plans and additional sign plans"), {"fields": ("signs_by_height",)}),
         (
             _("Validity"),
             {"fields": ("lifecycle",)},
@@ -208,6 +250,7 @@ class MountPlanAdmin(
         "created_by",
         "updated_by",
         "is_active",
+        "signs_by_height",
     )
     raw_id_fields = ("plan",)
     ordering = ("-created_at",)
@@ -218,6 +261,21 @@ class MountPlanAdmin(
         MountPlanReplacedByInline,
     )
     initial_values = {}
+
+    @admin.display(description=_("Traffic sign plans and additional sign plans"))
+    def signs_by_height(self, obj: MountPlan | None) -> str:
+        """Renders the traffic sign plans and additional sign plans on the mount plan, top to bottom.
+
+        Args:
+            obj (MountPlan | None): The mount plan being edited, or None on the add page.
+
+        Returns:
+            str: The rendered table, or "-" for a mount plan that is not saved yet.
+        """
+        if obj is None or not obj.pk:
+            return "-"
+        rows = [_sign_row(sign) for sign in mount_plan_signs_by_height(obj)]
+        return render_to_string(SIGNS_BY_HEIGHT_TEMPLATE, {"headers": _sign_headers(), "rows": rows})
 
     # Generated for MountPlanAdmin at 2026-02-19 14:44:10+00:00
     def get_queryset(self, request):
