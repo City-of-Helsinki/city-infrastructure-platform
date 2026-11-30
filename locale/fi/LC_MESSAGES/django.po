@@ -2129,11 +2129,13 @@ msgstr "Ei kiinnityskohdetta"
 msgid "No relations found."
 msgstr "Suhteita ei löytynyt."
 
+# AI translation - needs human review
 msgid "No traffic sign plans or additional sign plans on this mount plan."
 msgstr ""
 "Kiinnityskohteen suunnitelmassa ei ole liikennemerkkien eikä lisäkilpien "
 "suunnitelmia."
 
+# AI translation - needs human review
 msgid "No traffic sign reals or additional sign reals on this mount real."
 msgstr "Kiinnityskohteen toteumassa ei ole liikennemerkkien eikä lisäkilpien toteumia."
 
@@ -3662,6 +3664,7 @@ msgstr "Liikennevalon toimenpiteet"
 msgid "Traffic sign"
 msgstr "Liikennemerkki"
 
+# AI translation - needs human review
 msgid "Traffic sign plans and additional sign plans"
 msgstr "Liikennemerkit ja lisäkilvet (suunnitelmat)"
 
@@ -3671,6 +3674,7 @@ msgstr "Liikennemerkin toimenpide"
 msgid "Traffic sign real operations"
 msgstr "Liikennemerkin toimenpiteet"
 
+# AI translation - needs human review
 msgid "Traffic sign reals and additional sign reals"
 msgstr "Liikennemerkit ja lisäkilvet (toteumat)"
 
@@ -3744,6 +3748,7 @@ msgstr "Tähän kilpeen liittyvän tiedostoliitteen URL-osoite."
 msgid "URL to decision web page"
 msgstr "Linkki päätöksen verkkosivulle"
 
+# AI translation - needs human review
 msgid "UUID"
 msgstr "UUID"
 
