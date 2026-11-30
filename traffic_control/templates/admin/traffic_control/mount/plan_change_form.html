@@ -1,0 +1,6 @@
+{% extends "admin/import_export/change_form.html" %}
+
+{% block after_field_sets %}
+    {{ block.super }}
+    {{ mount_sign_table }}
+{% endblock after_field_sets %}

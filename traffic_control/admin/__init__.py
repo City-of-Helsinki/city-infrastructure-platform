@@ -54,7 +54,6 @@ from traffic_control.admin.traffic_light import (
     TrafficLightRealFileInline,
 )
 from traffic_control.admin.traffic_sign import (
-    OrderedTrafficSignRealInline,
     TrafficSignPlanAdmin,
     TrafficSignPlanFileInline,
     TrafficSignRealAdmin,

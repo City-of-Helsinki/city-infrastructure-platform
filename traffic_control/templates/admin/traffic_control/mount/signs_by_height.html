@@ -1,0 +1,45 @@
+{% load static %}
+
+<fieldset class="module aligned">
+    <h2>{{ title }}</h2>
+    {% if rows %}
+        <div class="results">
+            <table id="result_list">
+                <thead>
+                    <tr>
+                        {% for header in headers %}<th>{{ header }}</th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr class="{% cycle 'row1' 'row2' %}">
+                            <td>
+                                <a href="{{ row.url }}">{{ row.id }}</a>
+                            </td>
+                            <td>{{ row.type }}</td>
+                            <td>{{ row.device_type_preview }}</td>
+                            <td>{{ row.height|default_if_none:"-" }}</td>
+                            <td>{{ row.lifecycle }}</td>
+                            <td>
+                                {% if row.is_active %}
+                                    <img src="{% static 'admin/img/icon-yes.svg' %}"
+                                         width="13"
+                                         height="13"
+                                         alt="True" />
+                                {% else %}
+                                    <img src="{% static 'admin/img/icon-no.svg' %}"
+                                         width="13"
+                                         height="13"
+                                         alt="False" />
+                                {% endif %}
+                            </td>
+                            <td>{{ row.deleted_at|default_if_none:"-" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>{{ empty_message }}</p>
+    {% endif %}
+</fieldset>

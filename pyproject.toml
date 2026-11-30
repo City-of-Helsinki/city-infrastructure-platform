@@ -165,4 +165,4 @@ norecursedirs = [
 
 [tool.coverage.run]
 branch = true
-omit = ["*/migrations/*", "venv/*", ".venv/*", "*/tests/*", "test_*.py"]
+omit = ["*/migrations/*", "venv/*", ".venv/*", "*/tests/*", "test_*.py", "development_helper_scripts/*"]

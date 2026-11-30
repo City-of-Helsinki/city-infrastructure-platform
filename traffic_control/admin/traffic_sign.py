@@ -74,7 +74,6 @@ from traffic_control.models import (
 )
 from traffic_control.models.common import TrafficControlDeviceTypeIcon, TrafficControlDeviceTypeTag
 from traffic_control.models.traffic_sign import LocationSpecifier, TrafficSignRealOperation
-from traffic_control.models.utils import order_queryset_by_z_coord_desc
 from traffic_control.resources.common import CustomImportExportActionModelAdmin
 from traffic_control.resources.device_type import TrafficControlDeviceTypeResource
 from traffic_control.resources.device_type_icon import (
@@ -87,7 +86,6 @@ from traffic_control.resources.traffic_sign import (
 )
 
 __all__ = (
-    "OrderedTrafficSignRealInline",
     "TrafficControlDeviceTypeAdmin",
     "TrafficControlDeviceTypeTagAdmin",
     "TrafficSignPlanAdmin",
@@ -226,28 +224,6 @@ class TrafficSignPlanFileInline(admin.TabularInline):
     }
     model = TrafficSignPlanFile
     formset = CityInfraFileUploadFormset
-
-
-class OrderedTrafficSignRealInline(admin.TabularInline):
-    model = TrafficSignReal
-    fields = ("id", "z_coord")
-    readonly_fields = ("id", "z_coord")
-    show_change_link = True
-    can_delete = False
-    verbose_name = _("Ordered traffic sign")
-    verbose_name_plural = _("Ordered traffic signs")
-
-    def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        return order_queryset_by_z_coord_desc(qs)
-
-    def z_coord(self, obj):
-        return obj.location.z
-
-    z_coord.short_description = _("Location (z)")
-
-    def has_add_permission(self, request, obj=None):
-        return False
 
 
 class TrafficSignRealInline(ReadOnlyDeviceTypeInlineBase):

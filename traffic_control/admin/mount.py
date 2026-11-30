@@ -6,8 +6,10 @@ from django.contrib.admin import (
     RelatedOnlyFieldListFilter,
     SimpleListFilter,
 )
+from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.gis import admin
 from django.db import models
+from django.http import HttpRequest, HttpResponse
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
@@ -23,7 +25,6 @@ from traffic_control.admin.common import (
     ReplacesInline,
     TrafficControlOperationInlineBase,
 )
-from traffic_control.admin.traffic_sign import OrderedTrafficSignRealInline
 from traffic_control.admin.utils import (
     AdminFieldInitialValuesMixin,
     DeviceComparisonAdminMixin,
@@ -46,6 +47,8 @@ from traffic_control.mixins import (
     UserStampedInlineAdminMixin,
 )
 from traffic_control.models import (
+    AdditionalSignPlan,
+    AdditionalSignReal,
     MountPlan,
     MountPlanFile,
     MountPlanReplacement,
@@ -54,10 +57,11 @@ from traffic_control.models import (
     MountType,
     PortalType,
     TrafficSignPlan,
+    TrafficSignReal,
 )
 from traffic_control.resources.common import CustomImportExportActionModelAdmin
 from traffic_control.resources.mount import MountPlanResource, MountPlanToRealTemplateResource, MountRealResource
-from traffic_control.services.mount import mount_plan_signs_by_height, MountPlanSign
+from traffic_control.services.mount import mount_plan_signs_by_height, mount_real_signs_by_height, MountSign
 
 __all__ = (
     "MountPlanAdmin",
@@ -116,11 +120,11 @@ class MountPlanReplacementListFilter(PlanReplacementListFilterMixin, SimpleListF
     plan_model = MountPlan
 
 
-SIGNS_BY_HEIGHT_TEMPLATE = "admin/traffic_control/mountplan/signs_by_height.html"
+SIGNS_BY_HEIGHT_TEMPLATE = "admin/traffic_control/mount/signs_by_height.html"
 
 
 def _sign_headers() -> list[str]:
-    """Returns the column headers of the mount plan's sign table.
+    """Returns the column headers of a mount's sign table.
 
     Returns:
         list[str]: The translated column headers.
@@ -133,11 +137,11 @@ def _sign_headers() -> list[str]:
     ]
 
 
-def _sign_row(sign: MountPlanSign) -> dict[str, Any]:
-    """Builds one row of the mount plan's sign table.
+def _sign_row(sign: MountSign) -> dict[str, Any]:
+    """Builds one row of a mount's sign table.
 
     Args:
-        sign (MountPlanSign): The traffic sign plan or additional sign plan.
+        sign (MountSign): The traffic sign or additional sign, plan or real.
 
     Returns:
         dict[str, Any]: The values shown in the row.
@@ -149,14 +153,106 @@ def _sign_row(sign: MountPlanSign) -> dict[str, Any]:
         "type": meta.verbose_name,
         "device_type_preview": PreviewDeviceTypeRelationMixin.device_type_preview(sign),
         "height": sign.height,
-        "lifecycle": sign.lifecycle,
+        "lifecycle": sign.get_lifecycle_display(),
         "is_active": sign.is_active,
         "deleted_at": sign.deleted_at,
     }
 
 
+class MountSignTableAdminMixin:
+    """Shows a mount's traffic signs and additional signs in one height-ordered table below the fieldsets.
+
+    The table is rendered per request and only lists signs whose model the user may view. Subclasses set
+    ``sign_models``, ``sign_table_title`` and ``sign_table_empty_message``, implement ``get_mount_signs`` and use a
+    change form template that outputs ``mount_sign_table`` (see ``admin/traffic_control/mount/``).
+    """
+
+    sign_models: tuple[type[models.Model], ...] = ()
+    sign_table_title: str = ""
+    sign_table_empty_message: str = ""
+
+    def get_mount_signs(self, obj: models.Model) -> list[MountSign]:
+        """Returns the mount's signs in display order.
+
+        Args:
+            obj (models.Model): The mount being viewed.
+
+        Returns:
+            list[MountSign]: The signs, top to bottom.
+
+        Raises:
+            NotImplementedError: If the subclass does not implement it.
+        """
+        raise NotImplementedError
+
+    def render_change_form(
+        self,
+        request: HttpRequest,
+        context: dict[str, Any],
+        add: bool = False,
+        change: bool = False,
+        form_url: str = "",
+        obj: models.Model | None = None,
+    ) -> HttpResponse:
+        """Adds the sign table of a saved mount to the change form context.
+
+        Args:
+            request (HttpRequest): The current request.
+            context (dict[str, Any]): The change form context.
+            add (bool): Whether this is the add page.
+            change (bool): Whether this is the change page.
+            form_url (str): The form action URL.
+            obj (models.Model | None): The mount being viewed, or None on the add page.
+
+        Returns:
+            HttpResponse: The rendered change form.
+        """
+        if not add and obj is not None:
+            context["mount_sign_table"] = self._render_sign_table(request, obj)
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
+    def _can_view(self, request: HttpRequest, model: type[models.Model]) -> bool:
+        """Checks whether the user may view a sign model through its admin on this admin site.
+
+        Args:
+            request (HttpRequest): The current request.
+            model (type[models.Model]): The sign model.
+
+        Returns:
+            bool: True if the model is registered on this site and the user may view it.
+        """
+        try:
+            model_admin = self.admin_site.get_model_admin(model)
+        except NotRegistered:
+            return False
+        return model_admin.has_view_permission(request)
+
+    def _render_sign_table(self, request: HttpRequest, obj: models.Model) -> str:
+        """Renders the sign table with the signs whose model the user may view.
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (models.Model): The mount being viewed.
+
+        Returns:
+            str: The rendered HTML, or "" when the user may view none of the sign models.
+        """
+        visible_models = tuple(model for model in self.sign_models if self._can_view(request, model))
+        if not visible_models:
+            return ""
+        signs = [sign for sign in self.get_mount_signs(obj) if isinstance(sign, visible_models)]
+        context = {
+            "title": self.sign_table_title,
+            "headers": _sign_headers(),
+            "rows": [_sign_row(sign) for sign in signs],
+            "empty_message": self.sign_table_empty_message,
+        }
+        return render_to_string(SIGNS_BY_HEIGHT_TEMPLATE, context)
+
+
 @admin.register(MountPlan)
 class MountPlanAdmin(
+    MountSignTableAdminMixin,
     EnumChoiceValueDisplayAdminMixin,
     SoftDeleteAdminMixin,
     UserStampedAdminMixin,
@@ -204,7 +300,6 @@ class MountPlanAdmin(
             },
         ),
         (_("Related models"), {"fields": ("plan",)}),
-        (_("Traffic sign plans and additional sign plans"), {"fields": ("signs_by_height",)}),
         (
             _("Validity"),
             {"fields": ("lifecycle",)},
@@ -250,7 +345,6 @@ class MountPlanAdmin(
         "created_by",
         "updated_by",
         "is_active",
-        "signs_by_height",
     )
     raw_id_fields = ("plan",)
     ordering = ("-created_at",)
@@ -261,21 +355,21 @@ class MountPlanAdmin(
         MountPlanReplacedByInline,
     )
     initial_values = {}
+    change_form_template = "admin/traffic_control/mount/plan_change_form.html"
+    sign_models = (TrafficSignPlan, AdditionalSignPlan)
+    sign_table_title = _("Traffic sign plans and additional sign plans")
+    sign_table_empty_message = _("No traffic sign plans or additional sign plans on this mount plan.")
 
-    @admin.display(description=_("Traffic sign plans and additional sign plans"))
-    def signs_by_height(self, obj: MountPlan | None) -> str:
-        """Renders the traffic sign plans and additional sign plans on the mount plan, top to bottom.
+    def get_mount_signs(self, obj: MountPlan) -> list[MountSign]:
+        """Returns the mount plan's sign plans, top to bottom.
 
         Args:
-            obj (MountPlan | None): The mount plan being edited, or None on the add page.
+            obj (MountPlan): The mount plan being viewed.
 
         Returns:
-            str: The rendered table, or "-" for a mount plan that is not saved yet.
+            list[MountSign]: The traffic sign plans and additional sign plans.
         """
-        if obj is None or not obj.pk:
-            return "-"
-        rows = [_sign_row(sign) for sign in mount_plan_signs_by_height(obj)]
-        return render_to_string(SIGNS_BY_HEIGHT_TEMPLATE, {"headers": _sign_headers(), "rows": rows})
+        return mount_plan_signs_by_height(obj)
 
     # Generated for MountPlanAdmin at 2026-02-19 14:44:10+00:00
     def get_queryset(self, request):
@@ -317,6 +411,7 @@ class MountRealOperationInline(TrafficControlOperationInlineBase):
 
 @admin.register(MountReal)
 class MountRealAdmin(
+    MountSignTableAdminMixin,
     DeviceComparisonAdminMixin,
     EnumChoiceValueDisplayAdminMixin,
     SoftDeleteAdminMixin,
@@ -409,13 +504,28 @@ class MountRealAdmin(
     ordering = ("-created_at",)
     inlines = (
         MountRealFileInline,
-        OrderedTrafficSignRealInline,
         MountRealOperationInline,
     )
     initial_values = {
         "installation_status": InstallationStatus.IN_USE,
         "condition": Condition.VERY_GOOD,
     }
+
+    change_form_template = "admin/traffic_control/mount/real_change_form.html"
+    sign_models = (TrafficSignReal, AdditionalSignReal)
+    sign_table_title = _("Traffic sign reals and additional sign reals")
+    sign_table_empty_message = _("No traffic sign reals or additional sign reals on this mount real.")
+
+    def get_mount_signs(self, obj: MountReal) -> list[MountSign]:
+        """Returns the mount real's sign reals, top to bottom.
+
+        Args:
+            obj (MountReal): The mount real being viewed.
+
+        Returns:
+            list[MountSign]: The traffic sign reals and additional sign reals.
+        """
+        return mount_real_signs_by_height(obj)
 
     # Generated for MountRealAdmin at 2026-02-18 11:57:40+00:00
     def get_queryset(self, request):
