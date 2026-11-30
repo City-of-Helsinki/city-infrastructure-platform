@@ -2164,10 +2164,12 @@ msgstr "Ej fästpunkt"
 msgid "No relations found."
 msgstr "Inga relationer hittades."
 
+# AI translation - needs human review
 msgid "No traffic sign plans or additional sign plans on this mount plan."
 msgstr ""
 "Inga planer för trafikskyltar eller tilläggsskyltar på denna monteringsplan."
 
+# AI translation - needs human review
 msgid "No traffic sign reals or additional sign reals on this mount real."
 msgstr "Inga implementeringar av trafikskyltar eller tilläggsskyltar på denna montering."
 
@@ -3718,6 +3720,7 @@ msgstr "Trafiksignal (implementeringsåtgärder)"
 msgid "Traffic sign"
 msgstr "Trafikskylt"
 
+# AI translation - needs human review
 msgid "Traffic sign plans and additional sign plans"
 msgstr "Trafikskyltar och tilläggsskyltar (planer)"
 
@@ -3727,6 +3730,7 @@ msgstr "Trafikskylt (implementeringsåtgärd)"
 msgid "Traffic sign real operations"
 msgstr "Trafikskylt (implementeringsåtgärder)"
 
+# AI translation - needs human review
 msgid "Traffic sign reals and additional sign reals"
 msgstr "Trafikskyltar och tilläggsskyltar (implementeringar)"
 
@@ -3801,6 +3805,7 @@ msgstr "URL för filbilagan om denna skylt."
 msgid "URL to decision web page"
 msgstr "Länk till webbplatsen för beslutet"
 
+# AI translation - needs human review
 msgid "UUID"
 msgstr "UUID"
 

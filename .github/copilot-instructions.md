@@ -45,6 +45,16 @@ All generated Python code must comply with the project's ruff configuration (`py
     - Include a `Returns:` section (with type and description).
     - Include a `Raises:` section if the code explicitly raises an exception.
 
+## Translations
+- **Catalogs**: Finnish and Swedish translations live in `locale/fi/LC_MESSAGES/django.po` and `locale/sv/LC_MESSAGES/django.po`. Update them with `./scripts/makemessages.sh` and compile them with `./scripts/compilemessages.sh`.
+- **AI translations**: Mark every entry whose `msgstr` was written by an AI with the translator comment `# AI translation - needs human review`, on the line directly above its `msgid`. A person reviews these entries later. `makemessages` keeps the comment.
+
+```po
+# AI translation - needs human review
+msgid "Traffic sign plans and additional sign plans"
+msgstr "Liikennemerkit ja lisäkilvet (suunnitelmat)"
+```
+
 ## Agent Documentation Files
 - **Location**: All AI agent-generated summary, implementation, and refactoring documentation files must be placed in the `agent_docs/` folder.
 - **Examples**: Implementation summaries, refactoring reports, verification documents, improvement notes, etc.
