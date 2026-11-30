@@ -74,12 +74,28 @@ shared_initial_values = {
 }
 
 
+# Shared by the additional sign inlines so that they line up with the mount sign tables: highest sign first,
+# signs without a height last, ordered by the z coordinate of their location. Height is in centimetres above the
+# ground and z is an elevation in metres, so z is only used for the signs that have no height.
+ADDITIONAL_SIGN_INLINE_IDENTITY_FIELDS = ("device_type_preview", "height", "content", "additional_information")
+ADDITIONAL_SIGN_INLINE_ORDERING = (
+    models.F("height").desc(nulls_last=True),
+    models.Case(
+        models.When(
+            height__isnull=True,
+            then=models.Func(models.F("location"), function="ST_Z", output_field=models.FloatField()),
+        )
+    ).desc(nulls_last=True),
+    "-created_at",
+)
+
+
 class AdditionalSignRealInline(FormattedContentsAdminMixin, ReadOnlyDeviceTypeInlineBase):
     model = AdditionalSignReal
     verbose_name = _("Additional Sign Real")
     verbose_name_plural = _("Additional Sign Reals")
-    identity_fields = ("device_type_preview", "content", "additional_information")
-    ordering = ("-is_active", "height")
+    identity_fields = ADDITIONAL_SIGN_INLINE_IDENTITY_FIELDS
+    ordering = ADDITIONAL_SIGN_INLINE_ORDERING
 
 
 @admin.register(AdditionalSignPlanFile)
@@ -495,5 +511,5 @@ class AdditionalSignPlanInline(FormattedContentsAdminMixin, ReadOnlyDeviceTypeIn
     model = AdditionalSignPlan
     verbose_name = _("Additional Sign Plan")
     verbose_name_plural = _("Additional Sign Plans")
-    identity_fields = ("device_type_preview", "content", "additional_information")
-    ordering = ("-is_active", "height")
+    identity_fields = ADDITIONAL_SIGN_INLINE_IDENTITY_FIELDS
+    ordering = ADDITIONAL_SIGN_INLINE_ORDERING

@@ -1,0 +1,6 @@
+{% extends "admin/comparison/change_form.html" %}
+
+{% block after_field_sets %}
+    {{ block.super }}
+    {{ mount_sign_table }}
+{% endblock after_field_sets %}

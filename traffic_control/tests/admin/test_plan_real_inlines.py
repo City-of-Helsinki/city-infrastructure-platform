@@ -3,11 +3,12 @@
 from typing import Any
 
 import pytest
-from django import forms
+from django.conf import settings as django_settings
 from django.contrib import admin
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.gis.geos import Point
 from django.db.models import Model
 from django.http import HttpResponse
 from django.test import Client, RequestFactory
@@ -18,7 +19,6 @@ from pytest_django.fixtures import SettingsWrapper
 
 from city_furniture.models import FurnitureSignpostPlan
 from city_furniture.tests.factories import FurnitureSignpostPlanFactory, FurnitureSignpostRealFactory
-from traffic_control.admin import OrderedTrafficSignRealInline
 from traffic_control.models import (
     AdditionalSignPlan,
     BarrierPlan,
@@ -29,6 +29,7 @@ from traffic_control.models import (
     TrafficLightPlan,
     TrafficSignPlan,
 )
+from traffic_control.tests.admin.admin_form_data import change_page_post_data
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
     AdditionalSignRealFactory,
@@ -142,7 +143,6 @@ def test_traffic_sign_plan_uses_traffic_sign_real_inline(admin_client: Client) -
 
     assert "Traffic Sign Reals" in content
     assert "Ordered traffic signs" not in content
-    assert OrderedTrafficSignRealInline not in admin.site._registry[TrafficSignPlan].inlines
 
 
 @pytest.mark.django_db
@@ -229,58 +229,6 @@ def test_traffic_sign_plan_additional_sign_plan_inline_columns(admin_client: Cli
 # ------------------------------------------------------------------------------
 
 
-def _form_post_data(form: forms.BaseForm) -> dict[str, Any]:
-    """Serializes a bound or initial admin form into POST data, as the browser would send it back.
-
-    Args:
-        form (forms.BaseForm): The form rendered on the change page.
-
-    Returns:
-        dict[str, Any]: The POST data of the form, keyed by prefixed field name.
-    """
-    data = {}
-    for name, field in form.fields.items():
-        value = form[name].value()
-        if field.disabled or value is None or value is False:
-            continue
-        data[form.add_prefix(name)] = _serialize_value(value)
-    return data
-
-
-def _serialize_value(value: Any) -> Any:
-    """Converts a form value into the representation a browser would post.
-
-    Args:
-        value (Any): The form field value.
-
-    Returns:
-        Any: The posted representation of the value.
-    """
-    if hasattr(value, "ewkt"):
-        return value.ewkt
-    if isinstance(value, (list, tuple)):
-        return [str(item) for item in value]
-    return "on" if value is True else getattr(value, "value", value)
-
-
-def _change_page_post_data(response: HttpResponse) -> dict[str, Any]:
-    """Builds the POST data of an admin change page from its main form and all inline formsets.
-
-    Args:
-        response (HttpResponse): The GET response of the change page.
-
-    Returns:
-        dict[str, Any]: The POST data that saves the page unchanged.
-    """
-    data = _form_post_data(response.context["adminform"].form)
-    for inline_admin_formset in response.context["inline_admin_formsets"]:
-        formset = inline_admin_formset.formset
-        data.update(_form_post_data(formset.management_form))
-        for form in formset.forms:
-            data.update(_form_post_data(form))
-    return data
-
-
 def _real_inline_formset(response: HttpResponse, real_model: type[Model]) -> Any | None:
     """Finds the inline admin formset that lists the given real model on a rendered change page.
 
@@ -331,7 +279,7 @@ def test_saving_plan_with_listed_reals(
     active_real = real_factory(**{plan_field: plan})
     deleted_real = real_factory(**{plan_field: plan}, is_active=False, deleted_at=timezone.now())
     response = admin_client.get(_change_url(plan))
-    data = _change_page_post_data(response)
+    data = change_page_post_data(response)
     if delete_listed_real:
         type(deleted_real).objects.filter(pk=deleted_real.pk).delete()
 
@@ -349,7 +297,7 @@ def test_saving_traffic_sign_plan_after_listed_additional_sign_plan_is_deleted(a
     plan = TrafficSignPlanFactory()
     kept_sign = AdditionalSignPlanFactory(parent=plan)
     deleted_sign = AdditionalSignPlanFactory(parent=plan)
-    data = _change_page_post_data(admin_client.get(_change_url(plan)))
+    data = change_page_post_data(admin_client.get(_change_url(plan)))
     AdditionalSignPlan.objects.filter(pk=deleted_sign.pk).delete()
 
     response = admin_client.post(_change_url(plan), data=data)
@@ -422,3 +370,69 @@ def test_real_inline_type_specific_column(
     fields = _inline_instance(plan_model).get_fields(request)
 
     assert fields[:3] == ("object_id", "device_type_preview", extra_column)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "traffic_sign_factory, additional_sign_factory",
+    [
+        pytest.param(TrafficSignPlanFactory, AdditionalSignPlanFactory, id="plan"),
+        pytest.param(TrafficSignRealFactory, AdditionalSignRealFactory, id="real"),
+    ],
+)
+def test_traffic_sign_page_lists_additional_signs_by_height(
+    admin_client: Client,
+    traffic_sign_factory: type[DjangoModelFactory],
+    additional_sign_factory: type[DjangoModelFactory],
+) -> None:
+    """Additional signs on the traffic sign page are listed highest first, soft-deleted mixed in, no height last."""
+    traffic_sign = traffic_sign_factory()
+    middle = additional_sign_factory(parent=traffic_sign, height=200)
+    no_height = additional_sign_factory(parent=traffic_sign, height=None)
+    top = additional_sign_factory(parent=traffic_sign, height=300)
+    deleted = additional_sign_factory(parent=traffic_sign, height=250, is_active=False, deleted_at=timezone.now())
+
+    content = admin_client.get(_change_url(traffic_sign)).content.decode()
+    group = content[content.index('id="additional_signs-group"') :]
+
+    assert 'class="column-height"' in group
+    positions = [group.index(_change_url(sign)) for sign in (top, deleted, middle, no_height)]
+    assert positions == sorted(positions)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "traffic_sign_factory, additional_sign_factory",
+    [
+        pytest.param(TrafficSignPlanFactory, AdditionalSignPlanFactory, id="plan"),
+        pytest.param(TrafficSignRealFactory, AdditionalSignRealFactory, id="real"),
+    ],
+)
+def test_traffic_sign_page_lists_additional_signs_without_height_by_z_coordinate(
+    admin_client: Client,
+    traffic_sign_factory: type[DjangoModelFactory],
+    additional_sign_factory: type[DjangoModelFactory],
+) -> None:
+    """Additional signs without a height follow the others, highest z coordinate first, not newest first."""
+    traffic_sign = traffic_sign_factory()
+    upper = additional_sign_factory(parent=traffic_sign, height=None, location=_at_elevation(25.0))
+    lower = additional_sign_factory(parent=traffic_sign, height=None, location=_at_elevation(15.0))
+    with_height = additional_sign_factory(parent=traffic_sign, height=100, location=_at_elevation(1.0))
+
+    content = admin_client.get(_change_url(traffic_sign)).content.decode()
+    group = content[content.index('id="additional_signs-group"') :]
+
+    positions = [group.index(_change_url(sign)) for sign in (with_height, upper, lower)]
+    assert positions == sorted(positions)
+
+
+def _at_elevation(z: float) -> Point:
+    """Builds a 3D location at the given elevation.
+
+    Args:
+        z (float): The z coordinate in metres.
+
+    Returns:
+        Point: The location.
+    """
+    return Point(25496000.0, 6673000.0, z, srid=django_settings.SRID)

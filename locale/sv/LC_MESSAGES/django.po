@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 14:51+0200\n"
+"POT-Creation-Date: 2026-11-30 14:58+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2177,7 +2177,11 @@ msgid "No relations found."
 msgstr "Inga relationer hittades."
 
 msgid "No traffic sign plans or additional sign plans on this mount plan."
-msgstr "Inga planer för trafikskyltar eller tilläggsskyltar på denna monteringsplan."
+msgstr ""
+"Inga planer för trafikskyltar eller tilläggsskyltar på denna monteringsplan."
+
+msgid "No traffic sign reals or additional sign reals on this mount real."
+msgstr "Inga implementeringar av trafikskyltar eller tilläggsskyltar på denna montering."
 
 msgid "No traffic signs"
 msgstr ""
@@ -2336,12 +2340,6 @@ msgstr ""
 
 msgid "Order"
 msgstr "Ordning"
-
-msgid "Ordered traffic sign"
-msgstr "Ordnad trafikskylt"
-
-msgid "Ordered traffic signs"
-msgstr "Ordnade trafikskyltar"
 
 msgid "Organization"
 msgstr "Organisation"
@@ -3748,6 +3746,9 @@ msgstr "Trafikskylt (implementeringsåtgärd)"
 
 msgid "Traffic sign real operations"
 msgstr "Trafikskylt (implementeringsåtgärder)"
+
+msgid "Traffic sign reals and additional sign reals"
+msgstr "Trafikskyltar och tilläggsskyltar (implementeringar)"
 
 msgid "Traffic sign type"
 msgstr "Typ av trafikskylt"
