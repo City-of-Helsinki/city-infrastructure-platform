@@ -25,7 +25,11 @@ from traffic_control.admin.admin_filters import (
     TreeModelFieldListFilter,
 )
 from traffic_control.admin.audit_log import AuditLogHistoryAdmin
-from traffic_control.admin.common import OperationalAreaListFilter, TrafficControlOperationInlineBase
+from traffic_control.admin.common import (
+    OperationalAreaListFilter,
+    ReadOnlyDeviceTypeInlineBase,
+    TrafficControlOperationInlineBase,
+)
 from traffic_control.admin.utils import (
     AdminFieldInitialValuesMixin,
     DeviceComparisonAdminMixin,
@@ -88,18 +92,10 @@ class FurnitureSignpostRealOperationInline(TrafficControlOperationInlineBase):
     model = FurnitureSignpostRealOperation
 
 
-class FurnitureSignpostRealInline(admin.TabularInline):
+class FurnitureSignpostRealInline(ReadOnlyDeviceTypeInlineBase):
     model = FurnitureSignpostReal
     verbose_name = _("Furniture Signpost Real")
-    verbose_name_plural = _("Furniture Signpost Real")
-    fields = ("id", "device_type")
-    readonly_fields = ("id", "device_type")
-    show_change_link = True
-    can_delete = False
-    extra = 0
-
-    def has_add_permission(self, request, obj):
-        return False
+    verbose_name_plural = _("Furniture Signpost Reals")
 
 
 class AbstractFurnitureSignpostAdmin(

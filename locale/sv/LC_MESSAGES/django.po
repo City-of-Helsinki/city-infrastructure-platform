@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-20 12:40+0200\n"
+"POT-Creation-Date: 2026-11-30 14:51+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2164,6 +2164,9 @@ msgstr "Ej fästpunkt"
 msgid "No relations found."
 msgstr "Inga relationer hittades."
 
+msgid "No traffic sign plans or additional sign plans on this mount plan."
+msgstr "Inga planer för trafikskyltar eller tilläggsskyltar på denna monteringsplan."
+
 msgid "No traffic signs"
 msgstr ""
 
@@ -3717,6 +3720,9 @@ msgstr "Trafiksignal (implementeringsåtgärder)"
 msgid "Traffic sign"
 msgstr "Trafikskylt"
 
+msgid "Traffic sign plans and additional sign plans"
+msgstr "Trafikskyltar och tilläggsskyltar (planer)"
+
 msgid "Traffic sign real operation"
 msgstr "Trafikskylt (implementeringsåtgärd)"
 
@@ -3793,6 +3799,9 @@ msgstr "URL för filbilagan om denna skylt."
 
 msgid "URL to decision web page"
 msgstr "Länk till webbplatsen för beslutet"
+
+msgid "UUID"
+msgstr "UUID"
 
 # AI translation - needs human review
 msgid "UUID of the new AdditionalSignPlan."

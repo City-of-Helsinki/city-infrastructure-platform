@@ -21,6 +21,7 @@ from traffic_control.admin.common import (
     DeviceTypeTargetModelFilter,
     OperationalAreaListFilter,
     PlanReplacementListFilterMixin,
+    ReadOnlyDeviceTypeInlineBase,
     ReplacedByInline,
     ReplacesInline,
     TrafficControlOperationInlineBase,
@@ -249,6 +250,12 @@ class OrderedTrafficSignRealInline(admin.TabularInline):
         return False
 
 
+class TrafficSignRealInline(ReadOnlyDeviceTypeInlineBase):
+    model = TrafficSignReal
+    verbose_name = _("Traffic Sign Real")
+    verbose_name_plural = _("Traffic Sign Reals")
+
+
 class TrafficSignPlanReplacesInline(ReplacesInline):
     model = TrafficSignPlanReplacement
 
@@ -391,7 +398,7 @@ class TrafficSignPlanAdmin(
     inlines = (
         TrafficSignPlanFileInline,
         AdditionalSignPlanInline,
-        OrderedTrafficSignRealInline,
+        TrafficSignRealInline,
         TrafficSignPlanReplacesInline,
         TrafficSignPlanReplacedByInline,
     )
@@ -448,17 +455,6 @@ class TrafficSignRealFileInline(admin.TabularInline):
     }
     model = TrafficSignRealFile
     formset = CityInfraFileUploadFormset
-
-
-class TrafficSignRealInline(admin.TabularInline):
-    model = TrafficSignReal
-    verbose_name = _("Traffic Sign Real")
-    verbose_name_plural = _("Traffic Sign Reals")
-    fields = ("id", "device_type", "device_type_preview", "mount_type")
-    readonly_fields = ("id", "device_type", "device_type_preview", "mount_type")
-    show_change_link = True
-    can_delete = False
-    extra = 0
 
 
 class TrafficSignRealOperationInline(TrafficControlOperationInlineBase):

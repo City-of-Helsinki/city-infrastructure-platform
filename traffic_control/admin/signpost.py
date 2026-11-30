@@ -14,6 +14,7 @@ from traffic_control.admin.admin_filters import as_dropdown, HeightFilter
 from traffic_control.admin.audit_log import AuditLogHistoryAdmin
 from traffic_control.admin.common import (
     PlanReplacementListFilterMixin,
+    ReadOnlyDeviceTypeInlineBase,
     ReplacedByInline,
     ReplacesInline,
     TrafficControlOperationInlineBase,
@@ -92,15 +93,12 @@ class SignpostPlanFileInline(admin.TabularInline):
     formset = CityInfraFileUploadFormset
 
 
-class SignpostRealInline(admin.TabularInline, PreviewDeviceTypeRelationMixin):
+class SignpostRealInline(ReadOnlyDeviceTypeInlineBase):
     model = SignpostReal
     verbose_name = _("Signpost Real")
     verbose_name_plural = _("Signpost Reals")
-    fields = ("id", "device_type", "device_type_preview", "mount_type")
-    readonly_fields = ("id", "device_type", "device_type_preview", "mount_type")
-    show_change_link = True
-    can_delete = False
-    extra = 0
+    identity_fields = ("device_type_preview", "mount_type")
+    related_fields = (*ReadOnlyDeviceTypeInlineBase.related_fields, "mount_type")
 
 
 class SignpostPlanReplacesInline(ReplacesInline):
