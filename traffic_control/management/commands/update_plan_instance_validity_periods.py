@@ -16,7 +16,7 @@ class Command(TrackableCommand):
 
             def update_instances(plan, related_name):
                 nonlocal updated_count
-                for instance in getattr(plan, related_name).all():
+                for instance in getattr(plan, related_name).with_save_relations():
                     if (
                         isinstance(instance, ValidityPeriodModel)
                         and instance.validity_period_start != plan.decision_date

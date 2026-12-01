@@ -41,6 +41,8 @@ from traffic_control.models.utils import SoftDeleteQuerySet
 class SignpostPlanQuerySet(SoftDeleteQuerySet):
     """QuerySet for SignpostPlan that cascades soft-delete to additional signs."""
 
+    save_select_related = ("device_type", "plan", "parent__device_type", "mount_plan__mount_type")
+
     def soft_delete(self, user: object) -> None:
         """Soft-delete signpost plans and cascade to linked additional sign plans.
 
@@ -60,6 +62,8 @@ class SignpostPlanQuerySet(SoftDeleteQuerySet):
 
 class SignpostRealQuerySet(SoftDeleteQuerySet):
     """QuerySet for SignpostReal that cascades soft-delete to additional signs."""
+
+    save_select_related = ("device_type", "parent__device_type", "mount_real__mount_type")
 
     def soft_delete(self, user: object) -> None:
         """Soft-delete signpost reals and cascade to linked additional sign reals.

@@ -10,3 +10,8 @@ class UsersConfig(AppConfig):
         # Implicitly connect signal handlers decorated with @receiver.
         # https://docs.djangoproject.com/en/4.2/topics/signals/#connecting-receiver-functions
         import users.signals  # noqa: F401
+
+        # Register audit log models after all models are loaded
+        from users.signals import register_auditlog_signals
+
+        register_auditlog_signals()
