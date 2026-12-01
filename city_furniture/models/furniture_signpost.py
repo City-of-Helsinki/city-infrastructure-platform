@@ -24,6 +24,28 @@ from traffic_control.mixins.models import (
 from traffic_control.models.common import OperationBase, OperationType
 from traffic_control.models.mount import MountPlan, MountReal, MountType
 from traffic_control.models.plan import Plan
+from traffic_control.models.utils import SoftDeleteQuerySet
+
+
+class FurnitureSignpostPlanQuerySet(SoftDeleteQuerySet):
+    """QuerySet for FurnitureSignpostPlan that loads the relations its saves read when soft deleting."""
+
+    save_select_related = (
+        "device_type",
+        "plan",
+        "parent__device_type",
+        "mount_plan__mount_type",
+    )
+
+
+class FurnitureSignpostRealQuerySet(SoftDeleteQuerySet):
+    """QuerySet for FurnitureSignpostReal that loads the relations its saves read when soft deleting."""
+
+    save_select_related = (
+        "device_type",
+        "parent__device_type",
+        "mount_real__mount_type",
+    )
 
 
 class ArrowDirection(models.IntegerChoices):
@@ -217,6 +239,8 @@ class FurnitureAbstractSignpost(
 
 
 class FurnitureSignpostPlan(UpdatePlanLocationMixin, FurnitureAbstractSignpost):
+    objects = FurnitureSignpostPlanQuerySet.as_manager()
+
     mount_plan = models.ForeignKey(
         MountPlan,
         verbose_name=_("Mount Plan"),
@@ -257,6 +281,8 @@ class FurnitureSignpostPlan(UpdatePlanLocationMixin, FurnitureAbstractSignpost):
 
 
 class FurnitureSignpostReal(FurnitureAbstractSignpost, InstalledDeviceModel):
+    objects = FurnitureSignpostRealQuerySet.as_manager()
+
     furniture_signpost_plan = models.ForeignKey(
         FurnitureSignpostPlan,
         verbose_name=_("Furniture Signpost Plan"),

@@ -1,6 +1,5 @@
 import uuid
 
-from auditlog.registry import auditlog
 from django.contrib.auth.models import Group
 from django.contrib.gis.db import models
 from django.core.exceptions import ValidationError
@@ -96,7 +95,3 @@ class GroupResponsibleEntity(models.Model):
 
     def __str__(self):
         return f"GroupResponsibleEntity {self.group.name}"
-
-
-auditlog.register(ResponsibleEntity)
-auditlog.register(GroupResponsibleEntity)

@@ -57,6 +57,8 @@ class LocationSpecifier(models.IntegerChoices):
 class TrafficSignPlanQuerySet(SoftDeleteQuerySet):
     """QuerySet for TrafficSignPlan that cascades soft-delete to additional signs."""
 
+    save_select_related = ("device_type", "plan", "mount_plan__mount_type")
+
     def soft_delete(self, user: object) -> None:
         """Soft-delete traffic sign plans and cascade to their un-re-parented additional sign plans.
 
@@ -82,6 +84,8 @@ class TrafficSignPlanQuerySet(SoftDeleteQuerySet):
 
 class TrafficSignRealQuerySet(SoftDeleteQuerySet):
     """QuerySet for TrafficSignReal that cascades soft-delete to additional signs."""
+
+    save_select_related = ("device_type", "mount_real__mount_type")
 
     def soft_delete(self, user: object) -> None:
         """Soft-delete traffic sign reals and cascade to their un-re-parented additional sign reals.

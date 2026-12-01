@@ -30,6 +30,26 @@ from traffic_control.models.common import (
 )
 from traffic_control.models.mount import MountPlan, MountReal
 from traffic_control.models.plan import Plan
+from traffic_control.models.utils import SoftDeleteQuerySet
+
+
+class TrafficLightPlanQuerySet(SoftDeleteQuerySet):
+    """QuerySet for TrafficLightPlan that loads the relations its saves read when soft deleting."""
+
+    save_select_related = (
+        "device_type",
+        "plan",
+        "mount_plan__mount_type",
+    )
+
+
+class TrafficLightRealQuerySet(SoftDeleteQuerySet):
+    """QuerySet for TrafficLightReal that loads the relations its saves read when soft deleting."""
+
+    save_select_related = (
+        "device_type",
+        "mount_real__mount_type",
+    )
 
 
 class TrafficLightSoundBeaconValue(models.IntegerChoices):
@@ -194,6 +214,8 @@ class AbstractTrafficLight(
 
 
 class TrafficLightPlan(UpdatePlanLocationMixin, ReplaceableDevicePlanMixin, AbstractTrafficLight):
+    objects = TrafficLightPlanQuerySet.as_manager()
+
     mount_plan = models.ForeignKey(
         MountPlan,
         verbose_name=_("Mount Plan"),
@@ -249,6 +271,8 @@ class TrafficLightPlanReplacement(models.Model):
 
 
 class TrafficLightReal(AbstractTrafficLight, InstalledDeviceModel):
+    objects = TrafficLightRealQuerySet.as_manager()
+
     traffic_light_plan = models.ForeignKey(
         TrafficLightPlan,
         verbose_name=_("Traffic Light Plan"),

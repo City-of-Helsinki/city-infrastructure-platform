@@ -149,17 +149,18 @@ class Plan(BoundaryCheckedLocationMixin, SourceControlModel, SoftDeleteModel, Us
     def _get_related_device_plans(self):
         """
         Get a list of all device plan objects related to this plan instance.
+        The relations that saving each device reads are loaded with the devices.
         """
         return list(
             chain(
-                self.barrier_plans.all(),
-                self.mount_plans.all(),
-                self.road_marking_plans.all(),
-                self.signpost_plans.all(),
-                self.traffic_light_plans.all(),
-                self.traffic_sign_plans.all(),
-                self.additional_sign_plans.all(),
-                self.furniture_signpost_plans.all(),
+                self.barrier_plans.with_save_relations(),
+                self.mount_plans.with_save_relations(),
+                self.road_marking_plans.with_save_relations(),
+                self.signpost_plans.with_save_relations(),
+                self.traffic_light_plans.with_save_relations(),
+                self.traffic_sign_plans.with_save_relations(),
+                self.additional_sign_plans.with_save_relations(),
+                self.furniture_signpost_plans.with_save_relations(),
             )
         )
 

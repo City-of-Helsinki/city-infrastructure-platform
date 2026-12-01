@@ -3,6 +3,7 @@ import datetime
 import factory.django
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.contrib.gis.geos import MultiPolygon
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
@@ -18,6 +19,8 @@ from traffic_control.models import (
     BarrierReal,
     BarrierRealOperation,
     ConnectionType,
+    GroupOperationalArea,
+    GroupResponsibleEntity,
     MountPlan,
     MountReal,
     MountRealOperation,
@@ -93,6 +96,34 @@ class OperationalAreaFactory(factory.django.DjangoModelFactory):
 
     name = "Test operational area"
     location = MultiPolygon(test_polygon, srid=settings.SRID)
+
+
+class GroupFactory(factory.django.DjangoModelFactory):
+    """Factory for Django auth groups."""
+
+    class Meta:
+        model = Group
+        django_get_or_create = ("name",)
+
+    name = factory.Sequence(lambda n: f"Group{n}")
+
+
+class GroupOperationalAreaFactory(factory.django.DjangoModelFactory):
+    """Factory for the operational area settings of a group."""
+
+    class Meta:
+        model = GroupOperationalArea
+
+    group = factory.SubFactory(GroupFactory)
+
+
+class GroupResponsibleEntityFactory(factory.django.DjangoModelFactory):
+    """Factory for the responsible entity settings of a group."""
+
+    class Meta:
+        model = GroupResponsibleEntity
+
+    group = factory.SubFactory(GroupFactory)
 
 
 class OwnerFactory(factory.django.DjangoModelFactory):

@@ -36,7 +36,31 @@ from traffic_control.models.mount import MountPlan, MountReal, MountType
 from traffic_control.models.plan import Plan
 from traffic_control.models.signpost import SignpostPlan, SignpostReal
 from traffic_control.models.traffic_sign import LocationSpecifier, TrafficSignPlan, TrafficSignReal
+from traffic_control.models.utils import SoftDeleteQuerySet
 from traffic_control.validators import get_structured_content_errors
+
+
+class AdditionalSignPlanQuerySet(SoftDeleteQuerySet):
+    """QuerySet for AdditionalSignPlan that loads the relations its saves read when soft deleting."""
+
+    save_select_related = (
+        "device_type",
+        "plan",
+        "parent__device_type",
+        "signpost_plan__device_type",
+        "mount_plan__mount_type",
+    )
+
+
+class AdditionalSignRealQuerySet(SoftDeleteQuerySet):
+    """QuerySet for AdditionalSignReal that loads the relations its saves read when soft deleting."""
+
+    save_select_related = (
+        "device_type",
+        "parent__device_type",
+        "signpost_real__device_type",
+        "mount_real__mount_type",
+    )
 
 
 class Color(models.IntegerChoices):
@@ -270,6 +294,8 @@ class AdditionalSignPlan(
     ReplaceableDevicePlanMixin,
     AbstractAdditionalSign,
 ):
+    objects = AdditionalSignPlanQuerySet.as_manager()
+
     parent = models.ForeignKey(
         TrafficSignPlan,
         verbose_name=_("Parent Traffic Sign Plan"),
@@ -343,6 +369,8 @@ class AdditionalSignPlanReplacement(models.Model):
 
 
 class AdditionalSignReal(AbstractAdditionalSign, InstalledDeviceModel):
+    objects = AdditionalSignRealQuerySet.as_manager()
+
     parent = models.ForeignKey(
         TrafficSignReal,
         verbose_name=_("Parent Traffic Sign Real"),
