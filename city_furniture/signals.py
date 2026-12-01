@@ -44,18 +44,24 @@ def register_auditlog_signals():
         FurnitureSignpostPlanFile,
         FurnitureSignpostReal,
         FurnitureSignpostRealFile,
+        FurnitureSignpostRealOperation,
     )
-    from traffic_control.signal_utils import create_auditlog_signals_for_parent_model
+    from traffic_control.signal_utils import class_and_pk_label, create_auditlog_signals_for_parent_model
 
     # Register custom signals BEFORE auditlog.register()
     create_auditlog_signals_for_parent_model(FurnitureSignpostPlanFile, "furniture_signpost_plan")
     create_auditlog_signals_for_parent_model(FurnitureSignpostRealFile, "furniture_signpost_real")
+    create_auditlog_signals_for_parent_model(FurnitureSignpostRealOperation, "furniture_signpost_real")
+    # Furniture signpost __str__ has free text and needs the device type, so label the child by class and pk
+    create_auditlog_signals_for_parent_model(FurnitureSignpostPlan, "parent", child_label=class_and_pk_label)
+    create_auditlog_signals_for_parent_model(FurnitureSignpostReal, "parent", child_label=class_and_pk_label)
 
     # Register models with auditlog AFTER our custom signals
     auditlog.register(FurnitureSignpostPlan)
     auditlog.register(FurnitureSignpostPlanFile)
     auditlog.register(FurnitureSignpostReal)
     auditlog.register(FurnitureSignpostRealFile)
+    auditlog.register(FurnitureSignpostRealOperation)
 
 
 # NOTE: Do NOT call register_auditlog_signals() here at module level!

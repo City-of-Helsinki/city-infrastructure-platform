@@ -2,13 +2,14 @@
 
 from typing import Optional
 
+from auditlog.registry import auditlog
 from django.contrib.auth.signals import user_logged_in
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.http import HttpRequest
 from django.utils import timezone
 
-from users.models import User, UserSession
+from users.models import User, UserDeactivationStatus, UserSession
 from users.session_store import LOGGED_IN_AT_SESSION_KEY, USER_AGENT_MAX_LENGTH, USER_AGENT_SESSION_KEY
 
 
@@ -87,3 +88,16 @@ def delete_sessions_of_inactive_user(sender: type[User], instance: User, **kwarg
     """
     if not instance.is_active:
         UserSession.objects.filter(user=instance).delete()
+
+
+def register_auditlog_signals() -> None:
+    """Registers the users app models with auditlog.
+
+    Called from the ready() method of the app config, after all models are loaded.
+    """
+    auditlog.register(
+        User,
+        m2m_fields={"operational_areas", "responsible_entities", "groups", "ad_groups", "user_permissions"},
+        mask_fields={"first_name", "last_name", "email"},
+    )
+    auditlog.register(UserDeactivationStatus)

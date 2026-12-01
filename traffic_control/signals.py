@@ -3,8 +3,8 @@ from django.conf import settings
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from traffic_control.models import OperationalArea
-from traffic_control.models.common import TrafficControlDeviceTypeIcon
+from traffic_control.models import GroupOperationalArea, OperationalArea
+from traffic_control.models.common import OperationType, Owner, TrafficControlDeviceTypeIcon
 from traffic_control.signal_utils import delete_icon_files_on_row_delete, generate_pngs_on_svg_save
 
 
@@ -63,6 +63,8 @@ def register_auditlog_signals():
         MountReal,
         MountRealFile,
         MountRealOperation,
+        MountType,
+        PortalType,
     )
     from traffic_control.models.road_marking import (
         RoadMarkingPlan,
@@ -91,11 +93,12 @@ def register_auditlog_signals():
     from traffic_control.models.traffic_sign import (
         TrafficSignPlan,
         TrafficSignPlanFile,
+        TrafficSignPlanReplacement,
         TrafficSignReal,
         TrafficSignRealFile,
         TrafficSignRealOperation,
     )
-    from traffic_control.signal_utils import create_auditlog_signals_for_parent_model
+    from traffic_control.signal_utils import class_and_pk_label, create_auditlog_signals_for_parent_model
 
     # Register custom signals BEFORE auditlog.register()
     # This ensures our custom signals fire before auditlog's signals
@@ -103,6 +106,8 @@ def register_auditlog_signals():
     create_auditlog_signals_for_parent_model(AdditionalSignPlanFile, "additional_sign_plan")
     create_auditlog_signals_for_parent_model(AdditionalSignReal, "parent")
     create_auditlog_signals_for_parent_model(AdditionalSignPlan, "parent")
+    create_auditlog_signals_for_parent_model(AdditionalSignReal, "signpost_real")
+    create_auditlog_signals_for_parent_model(AdditionalSignPlan, "signpost_plan")
     create_auditlog_signals_for_parent_model(AdditionalSignRealOperation, "additional_sign_real")
 
     create_auditlog_signals_for_parent_model(TrafficSignRealFile, "traffic_sign_real")
@@ -112,6 +117,9 @@ def register_auditlog_signals():
     create_auditlog_signals_for_parent_model(SignpostRealFile, "signpost_real")
     create_auditlog_signals_for_parent_model(SignpostPlanFile, "signpost_plan")
     create_auditlog_signals_for_parent_model(SignpostRealOperation, "signpost_real")
+    # Signpost __str__ has free text and needs the device type, so label the child by class and pk
+    create_auditlog_signals_for_parent_model(SignpostReal, "parent", child_label=class_and_pk_label)
+    create_auditlog_signals_for_parent_model(SignpostPlan, "parent", child_label=class_and_pk_label)
 
     create_auditlog_signals_for_parent_model(TrafficLightRealFile, "traffic_light_real")
     create_auditlog_signals_for_parent_model(TrafficLightPlanFile, "traffic_light_plan")
@@ -141,6 +149,7 @@ def register_auditlog_signals():
     auditlog.register(TrafficSignPlanFile)
     auditlog.register(TrafficSignReal)
     auditlog.register(TrafficSignRealFile)
+    auditlog.register(TrafficSignPlanReplacement)
     auditlog.register(TrafficSignRealOperation)
 
     auditlog.register(SignpostPlan)
@@ -179,6 +188,12 @@ def register_auditlog_signals():
     auditlog.register(MountRealOperation)
 
     auditlog.register(OperationalArea)
+    auditlog.register(GroupOperationalArea, m2m_fields={"areas"})
+
+    auditlog.register(Owner)
+    auditlog.register(OperationType)
+    auditlog.register(MountType)
+    auditlog.register(PortalType)
 
 
 # NOTE: Do NOT call register_auditlog_signals() here at module level!

@@ -99,4 +99,4 @@ class GroupResponsibleEntity(models.Model):
 
 
 auditlog.register(ResponsibleEntity)
-auditlog.register(GroupResponsibleEntity)
+auditlog.register(GroupResponsibleEntity, m2m_fields={"responsible_entities"})
