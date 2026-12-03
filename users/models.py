@@ -1,7 +1,6 @@
 import uuid
 from typing import Optional, Tuple, TYPE_CHECKING
 
-from auditlog.registry import auditlog
 from django.contrib.auth.models import Group
 from django.contrib.sessions.base_session import AbstractBaseSession
 from django.db import models
@@ -263,10 +262,3 @@ class UserSession(AbstractBaseSession):
         from users.session_store import SessionStore
 
         return SessionStore
-
-
-auditlog.register(
-    User,
-    m2m_fields={"operational_areas", "responsible_entities", "groups", "ad_groups", "user_permissions"},
-    mask_fields={"first_name", "last_name", "email"},
-)
