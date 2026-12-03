@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.52.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.51.0...city-infrastructure-platform-v1.52.0) (2026-12-03)
+
+
+### Features
+
+* Add "Inspect feature in map view" link to admin edit views ([6c5b666](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/6c5b666f67242e7676b0cdba382012752fe99a52))
+* List signs by height on mount real and traffic sign pages ([90c8527](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/90c852715de4ed4c8987a1e810d28e7b447e9918))
+* Log upload target and file details of virus scan failures ([5c1372b](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/5c1372bbfa9ff78ac5b9756d89dd8a373a18dc6c))
+* Make optional string fields non-nullable ([f7df1c5](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/f7df1c54e3f6e36c02d5e08630e09336e2f48320))
+* Show and terminate active user sessions in admin ([359a8c2](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/359a8c2b7a6edafa0b1f02b5f7dba4d0e9d7cd51))
+* Show linked reals consistently on plan admin pages ([a58f494](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/a58f4944eef068f9bd0137ca34f723da0913042d))
+* Show virus scan failures in audit log admin ([0756e92](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/0756e92bd43a87b4571cad5cf0344ceadce623d1))
+
+
+### Bug Fixes
+
+* Cascade soft delete to additional signs from admin action ([6e1eeab](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/6e1eeab8b5868ec40c81373ed5a31ec70b7b0a0e))
+* Deactivated user successful AD login caused redirect to non existent page ([3546c2f](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/3546c2f64f0fa6ee6f74dae3e22db517c9379518))
+* Keep virus scan audit log entries of REST API uploads ([2ff638b](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/2ff638bb58800b561efc1378c10423d6870d3f5a))
+* Stop writing None to optional string fields ([03f5714](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/03f571424555e0f24a02d4328752f6129c023899))
+
+
+### Documentation
+
+* Regenerate OpenAPI schema for non-nullable string fields ([3524353](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/3524353a528b4116f151f77243c55408e4fe6eed))
+
 ## [1.51.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.50.0...city-infrastructure-platform-v1.51.0) (2026-11-16)
 
 
