@@ -681,6 +681,11 @@ AXES_FAILURE_LIMIT = 6
 AXES_COOLOFF_TIME = 0.5
 AXES_RESET_ON_SUCCESS = True
 AXES_CLIENT_IP_CALLABLE = "traffic_control.utils.get_client_ip"
+# Keep off. The failure log keeps failed logins forever, with the typed username, IP address and user agent. User
+# anonymization (users/services/anonymization.py) deletes axes rows by exact username, so rows with a misspelled or
+# miscapitalized username would survive it. Before turning this on, add a cleanup for them, for example a retention
+# period with the axes_reset_failure_logs command. users/tests/test_anonymization.py checks that this stays off.
+AXES_ENABLE_ACCESS_FAILURE_LOG = False
 
 DEBUG_TOOLBAR = False
 if DEBUG:

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 14:58+0200\n"
+"POT-Creation-Date: 2026-12-09 13:41+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -189,6 +189,10 @@ msgid "Admin Notifications"
 msgstr "Administratörsaviseringar"
 
 # AI translation - needs human review
+msgid "Admin action"
+msgstr "Administratörsåtgärd"
+
+# AI translation - needs human review
 msgid "Admin import"
 msgstr "Import i admin"
 
@@ -210,6 +214,44 @@ msgstr ""
 
 msgid "Amount"
 msgstr "Mängd"
+
+# AI translation - needs human review
+msgid "An anonymized user can't be changed."
+msgstr "En anonymiserad användare kan inte ändras."
+
+# AI translation - needs human review
+msgid "Anonymization"
+msgstr "Anonymisering"
+
+# AI translation - needs human review
+msgid "Anonymization Statistics"
+msgstr "Anonymiseringsstatistik"
+
+# AI translation - needs human review
+msgid "Anonymization failed. See the <a href=\"{}\">anonymization run log</a>."
+msgstr ""
+"Anonymiseringen misslyckades. Se <a href=\"{}\">anonymiseringskörningarnas "
+"logg</a>."
+
+# AI translation - needs human review
+msgid "Anonymize selected users"
+msgstr "Anonymisera valda användare"
+
+# AI translation - needs human review
+msgid "Anonymized at"
+msgstr "Anonymiserad"
+
+# AI translation - needs human review
+msgid "Anonymized users"
+msgstr "Anonymiserade användare"
+
+# AI translation - needs human review
+msgid ""
+"Anonymized {} user(s), skipped {}, {} failed. See the <a "
+"href=\"{}\">anonymization run log</a>."
+msgstr ""
+"{} användare anonymiserades, {} hoppades över, {} misslyckades. Se <a "
+"href=\"{}\">anonymiseringskörningarnas logg</a>."
 
 msgid "Any date"
 msgstr "Valfritt datum"
@@ -957,6 +999,10 @@ msgstr ""
 msgid "Error message if the migration failed."
 msgstr "Felmeddelande om migreringen misslyckades."
 
+# AI translation - needs human review
+msgid "Error message if the whole run failed."
+msgstr "Felmeddelande om hela körningen misslyckades."
+
 #, python-format
 msgid "Error: Could not find %(model_name)s with id %(id)s."
 msgstr "Fel: Kunde inte hittas med koden %(model_name)s %(id)s."
@@ -1001,8 +1047,17 @@ msgstr "Extrastor"
 msgid "Extra feature info"
 msgstr "Extra objektinformation"
 
+# AI translation - needs human review
 msgid "Failed"
-msgstr ""
+msgstr "Misslyckades"
+
+# AI translation - needs human review
+msgid "Failed users"
+msgstr "Misslyckade användare"
+
+# AI translation - needs human review
+msgid "Failures"
+msgstr "Misslyckanden"
 
 msgid "Fallen"
 msgstr "Nedfallen"
@@ -1435,6 +1490,26 @@ msgstr "Identifier"
 
 # AI translation - needs human review
 msgid ""
+"Ids of the anonymized users. On a dry run, the users that would be "
+"anonymized."
+msgstr ""
+"Id:n för de anonymiserade användarna. Vid en testkörning de användare som "
+"skulle anonymiseras."
+
+# AI translation - needs human review
+msgid "Ids of the requested users that were not anonymized, with the reason."
+msgstr "Id:n för de begärda användare som inte anonymiserades, med orsaken."
+
+# AI translation - needs human review
+msgid ""
+"Ids of the users whose anonymization failed, with the failed step and error "
+"type."
+msgstr ""
+"Id:n för de användare vars anonymisering misslyckades, med det misslyckade "
+"steget och feltypen."
+
+# AI translation - needs human review
+msgid ""
 "If enabled, this user will receive admin notification emails about user "
 "deactivations and system events. Only users with valid email addresses will "
 "receive notifications."
@@ -1487,14 +1562,23 @@ msgstr "Importinformation"
 msgid "Import run"
 msgstr "Importkörning"
 
+# AI translation - needs human review
 msgid "In progress"
-msgstr ""
+msgstr "Pågår"
 
 msgid "In use"
 msgstr "I bruk"
 
 msgid "Inactive"
 msgstr "Inaktiv"
+
+# AI translation - needs human review
+msgid "Inactive users without deactivation time"
+msgstr "Inaktiva användare utan inaktiveringstid"
+
+# AI translation - needs human review
+msgid "Inactive without deactivation time"
+msgstr "Inaktiv utan inaktiveringstid"
 
 msgid "Indicates if this object is double sided"
 msgstr "Anger om objektet är dubbelsidigt"
@@ -1511,6 +1595,10 @@ msgstr "Upplysningsskylt"
 
 msgid "Infrared sensor"
 msgstr "Infraröd detektor"
+
+# AI translation - needs human review
+msgid "Initiated by"
+msgstr "Startad av"
 
 # AI translation - needs human review
 msgid "Inspect feature in map view"
@@ -1840,8 +1928,16 @@ msgstr ""
 "målning."
 
 # AI translation - needs human review
+msgid "Manage.py shell"
+msgstr "Manage.py shell"
+
+# AI translation - needs human review
 msgid "Management Command Usage Tracker"
 msgstr "Användningsspårare för hanteringskommando"
+
+# AI translation - needs human review
+msgid "Management command"
+msgstr "Hanteringskommando"
 
 msgid "Mandatory sign"
 msgstr "Påbudsskylt"
@@ -2183,7 +2279,9 @@ msgstr ""
 
 # AI translation - needs human review
 msgid "No traffic sign reals or additional sign reals on this mount real."
-msgstr "Inga implementeringar av trafikskyltar eller tilläggsskyltar på denna montering."
+msgstr ""
+"Inga implementeringar av trafikskyltar eller tilläggsskyltar på denna "
+"montering."
 
 msgid "No traffic signs"
 msgstr ""
@@ -2195,8 +2293,16 @@ msgid "No, continue to edit"
 msgstr "Nej, fortsätt redigera"
 
 # AI translation - needs human review
+msgid "No, take me back"
+msgstr "Nej, ta mig tillbaka"
+
+# AI translation - needs human review
 msgid "None"
 msgstr "Ingen"
+
+# AI translation - needs human review
+msgid "None of the selected users can be anonymized."
+msgstr "Ingen av de valda användarna kan anonymiseras."
 
 # AI translation - needs human review
 msgid ""
@@ -2220,6 +2326,16 @@ msgstr "Antal enhetstyper vars target_model uppdaterades."
 # AI translation - needs human review
 msgid "Number of file attachments migrated."
 msgstr "Antal migrerade filbilagor."
+
+# AI translation - needs human review
+msgid ""
+"Number of inactive users who had no deactivation time when the run ended. "
+"They are never anonymized automatically. The user list's deactivation time "
+"filter shows the current ones."
+msgstr ""
+"Antalet inaktiva användare som inte hade någon inaktiveringstid när "
+"körningen avslutades. De anonymiseras aldrig automatiskt. Användarlistans "
+"filter för inaktiveringstid visar de nuvarande."
 
 # AI translation - needs human review
 msgid ""
@@ -2308,7 +2424,8 @@ msgstr "Öppnas utåt"
 
 # AI translation - needs human review
 msgid "Opens the saved location in a new tab. Unsaved changes are not shown."
-msgstr "Öppnar den sparade platsen i en ny flik. Osparade ändringar visas inte."
+msgstr ""
+"Öppnar den sparade platsen i en ny flik. Osparade ändringar visas inte."
 
 msgid "Operation"
 msgstr "Åtgärd"
@@ -2475,8 +2592,9 @@ msgstr "Överordnat märkes-ID"
 msgid "Parent sign code"
 msgstr "Överordnat märkes kod"
 
+# AI translation - needs human review
 msgid "Partially failed"
-msgstr ""
+msgstr "Delvis misslyckades"
 
 msgid "Path or name of the JSON file containing the operations to be reverted."
 msgstr ""
@@ -2792,6 +2910,10 @@ msgstr "Ersättare"
 msgid "Replaces"
 msgstr "Ersätter"
 
+# AI translation - needs human review
+msgid "Requested users"
+msgstr "Begärda användare"
+
 msgid "Responsible Entities"
 msgstr "Ansvariga enheter"
 
@@ -2823,6 +2945,10 @@ msgstr "Resultat"
 # AI translation - needs human review
 msgid "Results Summary"
 msgstr "Resultatsammanfattning"
+
+# AI translation - needs human review
+msgid "Retention check skipped"
+msgstr "Kontrollen av lagringstiden hoppades över"
 
 msgid "Reversible lane"
 msgstr "Reversibelt körfält"
@@ -2991,6 +3117,10 @@ msgid "Set related plans for plan %s"
 msgstr "Ange relaterade planer för planen %s"
 
 # AI translation - needs human review
+msgid "Show the current users"
+msgstr "Visa de nuvarande användarna"
+
+# AI translation - needs human review
 msgid "Sign file"
 msgstr "Märkesfil"
 
@@ -3117,6 +3247,15 @@ msgstr ""
 "Skyltens storlek. Ange enbart om anordningen inte är av standardstorlek."
 
 # AI translation - needs human review
+#, python-format
+msgid ""
+"Skipped %(count)d anonymized user(s). An anonymized user can't be "
+"reactivated."
+msgstr ""
+"Hoppade över %(count)d anonymiserad(e) användare. En anonymiserad användare "
+"kan inte återaktiveras."
+
+# AI translation - needs human review
 msgid "Skipped (No Changes Needed)"
 msgstr "Överhoppade (inga ändringar behövs)"
 
@@ -3126,6 +3265,10 @@ msgstr "Antal överhoppade"
 
 msgid "Skipped fix count"
 msgstr ""
+
+# AI translation - needs human review
+msgid "Skipped users"
+msgstr "Överhoppade användare"
 
 msgid "Slidegate valve cap"
 msgstr "Lock till skjutspjällventil"
@@ -3138,6 +3281,10 @@ msgstr "Solpanel"
 
 msgid "Sound beacon"
 msgstr "Ljudsignal"
+
+# AI translation - needs human review
+msgid "Source"
+msgstr "Källa"
 
 msgid "Source id"
 msgstr "Käll-id"
@@ -3357,6 +3504,24 @@ msgstr "Anordningstypkoden för skylten i den äldre finska väglagstiftningen."
 msgid "The entity responsible for the mount (if electric)."
 msgstr "Den enhet som ansvarar för monteringen (om elektrisk)."
 
+# AI translation - needs human review
+#, python-format
+msgid ""
+"The following user will be anonymized. Their personal data and login traces "
+"will be removed permanently, also from audit logs. This can't be undone."
+msgid_plural ""
+"The following %(counter)s users will be anonymized. Their personal data and "
+"login traces will be removed permanently, also from audit logs. This can't "
+"be undone."
+msgstr[0] ""
+"Följande användare kommer att anonymiseras. Användarens personuppgifter och "
+"inloggningsspår tas bort permanent, även från granskningsloggar. Detta kan "
+"inte ångras."
+msgstr[1] ""
+"Följande %(counter)s användare kommer att anonymiseras. Deras "
+"personuppgifter och inloggningsspår tas bort permanent, även från "
+"granskningsloggar. Detta kan inte ångras."
+
 msgid ""
 "The height of the mount from the ground, measured from the top in "
 "centimeters."
@@ -3575,6 +3740,14 @@ msgstr "Tidsstämpel när migreringen slutfördes (framgångsrikt eller med fel)
 # AI translation - needs human review
 msgid "Timestamp when the migration was started."
 msgstr "Tidsstämpel när migreringen startades."
+
+# AI translation - needs human review
+msgid ""
+"Timestamp when the personal data of this user was anonymized. Anonymization "
+"can't be undone."
+msgstr ""
+"Tidpunkt då användarens personuppgifter anonymiserades. Anonymiseringen kan "
+"inte ångras."
 
 msgid "Timestamp when the run finished."
 msgstr ""
@@ -3900,6 +4073,14 @@ msgid "User"
 msgstr "Användare"
 
 # AI translation - needs human review
+msgid "User Anonymization Run"
+msgstr "Anonymiseringskörning av användare"
+
+# AI translation - needs human review
+msgid "User Anonymization Runs"
+msgstr "Anonymiseringskörningar av användare"
+
+# AI translation - needs human review
 msgid "User Deactivation Status"
 msgstr "Status för användarinaktivering"
 
@@ -3910,11 +4091,31 @@ msgstr "Statusar för användarinaktivering"
 msgid "User agent"
 msgstr ""
 
+# AI translation - needs human review
+msgid "User has not been deactivated long enough"
+msgstr "Användaren har inte varit inaktiv tillräckligt länge"
+
+# AI translation - needs human review
+msgid "User is a protected system user"
+msgstr "Användaren är en skyddad systemanvändare"
+
+# AI translation - needs human review
+msgid "User is active"
+msgstr "Användaren är aktiv"
+
 #, python-format
 msgid "User is active, but last login was %(days)d days ago"
 msgstr ""
 "Användarnamnet är gällande, men den senaste inloggningen skedde för %(days)d "
 "dagar sedan"
+
+# AI translation - needs human review
+msgid "User is already anonymized"
+msgstr "Användaren är redan anonymiserad"
+
+# AI translation - needs human review
+msgid "User not found"
+msgstr "Användaren hittades inte"
 
 msgid "User session"
 msgstr ""
@@ -3928,6 +4129,18 @@ msgstr ""
 # AI translation - needs human review
 msgid "User who executed the migration command."
 msgstr "Användare som utförde migreringskommandot."
+
+# AI translation - needs human review
+msgid "User who started the run. The system user for the management command."
+msgstr ""
+"Användaren som startade körningen. Systemanvändaren för hanteringskommandot."
+
+# AI translation - needs human review
+#, python-format
+msgid "Usernames starting with '%(prefix)s' are reserved for anonymized users."
+msgstr ""
+"Användarnamn som börjar med '%(prefix)s' är reserverade för anonymiserade "
+"användare."
 
 msgid "Users"
 msgstr "Användare"
@@ -4113,6 +4326,10 @@ msgid "When was usage tracking for this command started"
 msgstr "När påbörjades användningsspårningen för detta kommando"
 
 # AI translation - needs human review
+msgid "Where the anonymization run was started from."
+msgstr "Varifrån anonymiseringskörningen startades."
+
+# AI translation - needs human review
 msgid ""
 "Whether a corresponding AdditionalSignPlan was found for traffic_sign_plan."
 msgstr "Om en motsvarande AdditionalSignPlan hittades för traffic_sign_plan."
@@ -4139,6 +4356,10 @@ msgid "Whether multiple E2/521 signs were found on the same mount."
 msgstr "Om flera E2/521-märken hittades på samma fäste."
 
 # AI translation - needs human review
+msgid "Whether no users were changed."
+msgstr "Om inga användare ändrades."
+
+# AI translation - needs human review
 msgid ""
 "Whether original objects were permanently deleted (True) or soft-deleted "
 "(False)."
@@ -4161,6 +4382,11 @@ msgstr "Om detta var en testkörning (inga faktiska ändringar gjordes)."
 
 msgid "Whether this was a dry run (no files were deleted)."
 msgstr ""
+
+# AI translation - needs human review
+msgid ""
+"Whether users were anonymized without requiring 10 years since deactivation."
+msgstr "Om användare anonymiserades utan krav på 10 år sedan inaktiveringen."
 
 msgid "White"
 msgstr "Vitt"
@@ -4185,6 +4411,10 @@ msgstr "Ja"
 
 msgid "Yes, I’m sure"
 msgstr "Ja, jag är säker"
+
+# AI translation - needs human review
+msgid "Yes, anonymize"
+msgstr "Ja, anonymisera"
 
 msgid ""
 "You do not have a permission to create devices without a responsible entity "
@@ -4239,8 +4469,17 @@ msgid "barrier real"
 msgstr "bom (implementering)"
 
 # AI translation - needs human review
+#, python-format
+msgid "deactivated %(date)s"
+msgstr "inaktiverad %(date)s"
+
+# AI translation - needs human review
 msgid "deactivation stage"
 msgstr "inaktiveringssteg"
+
+# AI translation - needs human review
+msgid "deactivation time"
+msgstr "inaktiveringstid"
 
 msgid "division"
 msgstr "separering"
