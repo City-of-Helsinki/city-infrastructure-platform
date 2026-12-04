@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.gis.geos import MultiPolygon
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 from social_django.models import UserSocialAuth
@@ -62,7 +63,8 @@ from traffic_control.services.traffic_light import traffic_light_plan_replace
 from traffic_control.services.traffic_sign import traffic_sign_plan_replace
 from traffic_control.tests.test_base_api import test_multi_polygon, test_point, test_polygon
 from traffic_control.tests.test_base_api_3d import test_point_3d
-from users.models import User
+from users.enums import UserAnonymizationSource
+from users.models import User, UserAnonymizationRun, UserDeactivationStatus
 
 
 class UserFactory(factory.django.DjangoModelFactory):
@@ -79,6 +81,25 @@ class UserFactory(factory.django.DjangoModelFactory):
     is_superuser = False
     bypass_responsible_entity = False
     bypass_operational_area = False
+
+
+class UserDeactivationStatusFactory(factory.django.DjangoModelFactory):
+    """Creates the deactivation status of an inactive user, deactivated now."""
+
+    class Meta:
+        model = UserDeactivationStatus
+
+    user = factory.SubFactory(UserFactory, is_active=False)
+    deactivated_at = factory.LazyFunction(timezone.now)
+
+
+class UserAnonymizationRunFactory(factory.django.DjangoModelFactory):
+    """Creates an anonymization run log entry started from the shell."""
+
+    class Meta:
+        model = UserAnonymizationRun
+
+    source = UserAnonymizationSource.SHELL
 
 
 def get_user(username=None, admin=False, bypass_operational_area=False, bypass_responsible_entity=False) -> User:

@@ -68,6 +68,7 @@ EXCLUDE_DATA_TABLES = frozenset(
         "social_auth_nonce",
         "social_auth_partial",
         "social_auth_usersocialauth",
+        "user_anonymization_run",
         "user_deactivation_status",
         "users_usersession",
     }
@@ -95,6 +96,7 @@ SCRUB_TABLES: dict[str, dict[str, ColumnRule]] = {
         "last_api_use": KEEP,
         "reactivated_at": KEEP,
         "receives_admin_notification_emails": KEEP,
+        "anonymized_at": KEEP,
     },
 }
 

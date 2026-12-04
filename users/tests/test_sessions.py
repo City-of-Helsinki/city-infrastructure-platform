@@ -362,3 +362,23 @@ def test_copy_sessions_migration_copies_unexpired_sessions_with_users() -> None:
     assert copied.session_key == old_session.session_key
     assert copied.user == user
     assert SessionStore(session_key=copied.session_key).load()[SESSION_KEY] == str(user.pk)
+
+
+@pytest.mark.django_db
+def test_clear_legacy_sessions_migration_deletes_only_expired_sessions() -> None:
+    expired_key = _create_old_session({SESSION_KEY: str(UserFactory().pk), "social_auth_id_token": "token"})
+    Session.objects.filter(session_key=expired_key).update(expire_date=timezone.now() - timedelta(minutes=1))
+    valid_key = _create_old_session({"foo": "bar"})
+    user_session = SessionStore()
+    user_session["foo"] = "bar"
+    user_session.create()
+    UserSession.objects.filter(session_key=user_session.session_key).update(
+        expire_date=timezone.now() - timedelta(minutes=1)
+    )
+    migration = importlib.import_module("users.migrations.0015_clear_legacy_django_sessions")
+
+    migration.delete_expired_legacy_sessions(apps, None)
+
+    assert list(Session.objects.values_list("session_key", flat=True)) == [valid_key]
+    # Sessions in users_usersession are not touched, even expired ones
+    assert list(UserSession.objects.values_list("session_key", flat=True)) == [user_session.session_key]

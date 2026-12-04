@@ -1,0 +1,10 @@
+{% load i18n %}
+{# Identifies a user on the anonymize confirmation page. AD usernames (u-…) alone don't tell who the user is. #}
+<strong>{{ user.username }}</strong>
+{% if user.get_full_name %}– {{ user.get_full_name }}{% endif %}
+{% if user.email %}({{ user.email }}){% endif %}
+{% with deactivated_at=user.deactivation_status.deactivated_at %}
+    {% if deactivated_at %}
+        {% blocktranslate with date=deactivated_at|date:"SHORT_DATE_FORMAT" %}deactivated {{ date }}{% endblocktranslate %}
+    {% endif %}
+{% endwith %}
