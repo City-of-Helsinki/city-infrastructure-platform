@@ -6,13 +6,15 @@ from auditlog.context import set_actor
 from auditlog.models import LogEntry
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group, Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
 from helusers.models import ADGroup
 from resilient_logger.sources.abstract_log_source_entry import AbstractLogSourceEntry
 from resilient_logger.sources.django_audit_log_source_entry import DjangoAuditLogSourceEntry
 from resilient_logger.utils import get_resilient_logger_config
 from resilient_logger.workarounds.utils import safe_object_repr
 
-from traffic_control.models import AdditionalSignPlan
+from traffic_control.models import AdditionalSignPlan, AdditionalSignPlanFile
+from traffic_control.services.virus_scan import add_virus_scan_errors_to_auditlog
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
     OperationalAreaFactory,
@@ -210,6 +212,32 @@ def test__object_deleted_resilient_logger_does_not_leak_actor_pii(actor, additio
     with set_actor(actor):
         additional_sign_plan.delete()
     auditlog_entry = LogEntry.objects.get_for_model(AdditionalSignPlan).filter(action=LogEntry.Action.DELETE).last()
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
+    assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
+
+
+# Log entries our code writes itself
+
+
+@pytest.mark.django_db
+def test__file_relation_resilient_logger_does_not_leak_actor_pii(actor, additional_sign_plan):
+    with set_actor(actor):
+        AdditionalSignPlanFile.objects.create(
+            additional_sign_plan=additional_sign_plan, file=SimpleUploadedFile("file.txt", b"contents")
+        )
+    auditlog_entry = LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.UPDATE).last()
+    assert "relations" in auditlog_entry.changes_dict, "the plan should log the added file"
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
+    assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
+
+
+@pytest.mark.django_db
+def test__virus_scan_failure_resilient_logger_does_not_leak_actor_pii(actor, additional_sign_plan):
+    errors = [{"detail": "file.pdf is infected", "viruses": ["Eicar-Test-Signature"], "file_name": "file.pdf"}]
+    add_virus_scan_errors_to_auditlog(errors, actor, additional_sign_plan)
+    auditlog_entry = LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.ACCESS).last()
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
     assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
