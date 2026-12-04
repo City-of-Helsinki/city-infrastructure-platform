@@ -23,3 +23,18 @@ def get_admin_notification_recipients() -> list[str]:
     ).exclude(email="")
 
     return list(admin_users.values_list("email", flat=True))
+
+
+def redact_audit_value(value: str) -> str:
+    """
+    Hide a masked audit log value completely.
+
+    auditlog's default mask hides only the first half, which can leave e.g. an email address readable.
+
+    Args:
+        value (str): The value to mask.
+
+    Returns:
+        str: A fixed placeholder, or the value unchanged if it is empty.
+    """
+    return "********" if value else value
