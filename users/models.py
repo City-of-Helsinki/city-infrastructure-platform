@@ -10,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from helusers.models import AbstractUser
 
 from admin_helper.decorators import requires_fields
+from users.enums import UserAnonymizationRunStatus, UserAnonymizationSource
 
 if TYPE_CHECKING:
     from traffic_control.models import ResponsibleEntity
@@ -67,6 +68,21 @@ class User(AbstractUser):
             "and system events. Only users with valid email addresses will receive notifications."
         ),
     )
+    anonymized_at = models.DateTimeField(
+        verbose_name=_("Anonymized at"),
+        null=True,
+        blank=True,
+        help_text=_("Timestamp when the personal data of this user was anonymized. Anonymization can't be undone."),
+    )
+
+    @property
+    def is_anonymized(self) -> bool:
+        """Tells whether the personal data of this user has been anonymized.
+
+        Returns:
+            bool: True if the user has been anonymized.
+        """
+        return self.anonymized_at is not None
 
     def location_is_in_operational_area(self, location):
         """
@@ -263,6 +279,99 @@ class UserSession(AbstractBaseSession):
         from users.session_store import SessionStore
 
         return SessionStore
+
+
+class UserAnonymizationRun(models.Model):
+    """Run log of one user anonymization run, started by the command, the admin or the shell.
+
+    Users are listed only by ``User.id``. ``User.uuid`` is never stored, because it is the AD object id and can be
+    linked back to the person. Failures store no exception text, because database errors can quote column values.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    started_at = models.DateTimeField(_("Started at"), auto_now_add=True)
+    completed_at = models.DateTimeField(_("Completed at"), null=True, blank=True)
+    status = models.CharField(
+        _("Status"),
+        max_length=20,
+        choices=UserAnonymizationRunStatus.choices,
+        default=UserAnonymizationRunStatus.IN_PROGRESS,
+    )
+    source = models.CharField(
+        _("Source"),
+        max_length=20,
+        choices=UserAnonymizationSource.choices,
+        help_text=_("Where the anonymization run was started from."),
+    )
+    initiated_by = models.ForeignKey(
+        User,
+        verbose_name=_("Initiated by"),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=_("User who started the run. The system user for the management command."),
+    )
+    dry_run = models.BooleanField(_("Dry run"), default=False, help_text=_("Whether no users were changed."))
+    retention_check_skipped = models.BooleanField(
+        _("Retention check skipped"),
+        default=False,
+        help_text=_("Whether users were anonymized without requiring 10 years since deactivation."),
+    )
+    requested_count = models.IntegerField(_("Requested users"), default=0)
+    anonymized_count = models.IntegerField(_("Anonymized users"), default=0)
+    skipped_count = models.IntegerField(_("Skipped users"), default=0)
+    failed_count = models.IntegerField(_("Failed users"), default=0)
+    without_deactivation_time_count = models.IntegerField(_("Inactive users without deactivation time"), default=0)
+    anonymized_users = models.JSONField(
+        _("Anonymized users"),
+        default=list,
+        blank=True,
+        help_text=_("Ids of the anonymized users. On a dry run, the users that would be anonymized."),
+    )
+    skipped_users = models.JSONField(
+        _("Skipped users"),
+        default=list,
+        blank=True,
+        help_text=_("Ids of the requested users that were not anonymized, with the reason."),
+    )
+    failures = models.JSONField(
+        _("Failures"),
+        default=list,
+        blank=True,
+        help_text=_("Ids of the users whose anonymization failed, with the failed step and error type."),
+    )
+    users_without_deactivation_time = models.JSONField(
+        _("Inactive users without deactivation time"),
+        default=list,
+        blank=True,
+        help_text=_(
+            "Ids of the inactive users who still have no deactivation time when the run ends. They are never "
+            "anonymized automatically, but can be anonymized from the shell."
+        ),
+    )
+    error_message = models.TextField(
+        _("Error message"),
+        blank=True,
+        default="",
+        help_text=_("Error message if the whole run failed."),
+    )
+
+    class Meta:
+        db_table = "user_anonymization_run"
+        verbose_name = _("User Anonymization Run")
+        verbose_name_plural = _("User Anonymization Runs")
+        ordering = ["-started_at"]
+
+    def __str__(self) -> str:
+        """Returns the start time, source, status and mode of the run.
+
+        Returns:
+            str: Description of the run.
+        """
+        mode = "DRY RUN" if self.dry_run else "ANONYMIZE"
+        started = self.started_at.strftime("%Y-%m-%d %H:%M:%S") if self.started_at else "-"
+        return f"{started} - {self.get_source_display()} - {self.get_status_display()} ({mode})"
 
 
 auditlog.register(

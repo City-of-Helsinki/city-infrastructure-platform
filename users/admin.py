@@ -1,16 +1,23 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
+from typing import Any, Optional
 
+from django import forms
 from django.contrib import admin
+from django.contrib.admin import helpers
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin, UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group
-from django.db import models as django_models, transaction
+from django.core.exceptions import PermissionDenied
+from django.db import models as django_models, router, transaction
 from django.db.models import Exists, OuterRef
+from django.http import HttpRequest, HttpResponse
 from django.template.loader import render_to_string
+from django.template.response import TemplateResponse
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.formats import localize
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from social_django.models import UserSocialAuth
@@ -18,7 +25,9 @@ from social_django.models import UserSocialAuth
 from traffic_control.admin.operational_area import GroupOperationalAreaInline
 from traffic_control.admin.responsible_entity import GroupResponsibleEntityInline
 
-from .models import User, UserDeactivationStatus
+from .enums import UserAnonymizationSkipReason, UserAnonymizationSource
+from .models import User, UserAnonymizationRun, UserDeactivationStatus
+from .services.anonymization import get_skip_reason, run_anonymization
 
 
 class AuthenticationTypeFilter(admin.SimpleListFilter):
@@ -204,6 +213,29 @@ class DeactivationStageFilter(admin.SimpleListFilter):
         return queryset
 
 
+def _get_posted_action(request: HttpRequest) -> Optional[str]:
+    """Returns the name of the admin action that a changelist POST runs, chosen as ``ModelAdmin.response_action`` does.
+
+    The changelist has an action select above and below the list, and Django runs the one that the ``index`` field
+    points to. Without a valid one, the form validates the last posted value.
+
+    Args:
+        request (HttpRequest): The current POST request.
+
+    Returns:
+        Optional[str]: The action name, or None if the request posts no action.
+    """
+    actions = request.POST.getlist("action")
+    try:
+        index = int(request.POST.get("index", 0))
+    except ValueError:
+        index = 0
+    try:
+        return actions[index]
+    except IndexError:
+        return actions[-1] if actions else None
+
+
 class UserAdmin(BaseUserAdmin):
     fieldsets = (
         [
@@ -232,6 +264,12 @@ class UserAdmin(BaseUserAdmin):
                 _("Reactivation"),
                 {
                     "fields": ("reactivated_at",),
+                },
+            ),
+            (
+                _("Anonymization"),
+                {
+                    "fields": ("anonymized_at",),
                 },
             ),
             (
@@ -287,6 +325,7 @@ class UserAdmin(BaseUserAdmin):
         AuthenticationTypeFilter,
         ReactivatedFilter,
         DeactivationStageFilter,
+        "anonymized_at",
     )
 
     def get_queryset(self, request):
@@ -324,7 +363,13 @@ class UserAdmin(BaseUserAdmin):
 
         https://docs.djangoproject.com/en/5.2/ref/contrib/admin/#django.contrib.admin.ModelAdmin.get_readonly_fields
         """
-        readonly_fields = ["auth_type_display", "last_api_use", "reactivated_at", "show_relations_table"]
+        readonly_fields = [
+            "auth_type_display",
+            "last_api_use",
+            "reactivated_at",
+            "anonymized_at",
+            "show_relations_table",
+        ]
         # Make it impossible to edit username in already-existing users. Will become dead code when/if user adding via
         # admin is blocked
         if obj:
@@ -447,23 +492,54 @@ class UserAdmin(BaseUserAdmin):
 
         return render_to_string("admin/users/user/relations_table.html", context)
 
-    def save_model(self, request, obj, form, change):
-        """Perform proper user reactivation if we're updating the is_active flag via the user detail page
+    def save_model(self, request: HttpRequest, obj: User, form: Optional[forms.ModelForm], change: bool) -> None:
+        """Saves a user, and updates the deactivation status if the ``is_active`` flag was changed on the change form.
 
-        https://docs.djangoproject.com/en/5.2/ref/contrib/admin/#django.contrib.admin.ModelAdmin.save_model
+        The user row is locked and read again, so an anonymization that runs at the same time can't be overwritten:
+        the save waits for it to finish, and is refused if the user was anonymized after the form was opened.
+
+        See https://docs.djangoproject.com/en/5.2/ref/contrib/admin/#django.contrib.admin.ModelAdmin.save_model
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (User): The user to save.
+            form (Optional[forms.ModelForm]): The submitted form.
+            change (bool): True if an existing user is changed, False if a new user is added.
+
+        Raises:
+            PermissionDenied: If the user has been anonymized.
         """
-        old_obj = User.objects.get(pk=obj.pk)
         with transaction.atomic():
-            self._evaluate_activation_status_update(request, obj, old_obj)
+            if change:
+                self._prepare_change(request, obj)
             super().save_model(request, obj, form, change)
 
-    def _evaluate_activation_status_update(self, request, obj: User, old_obj: User):
-        """
-        Check if the user activation status is getting flipped, check permissions and create/delete deactivation status
+    def _prepare_change(self, request: HttpRequest, obj: User) -> None:
+        """Locks the changed user, refuses changing an anonymized user and updates the deactivation status.
 
-        If an attempt at flipping user activation status is made without the permissions, roll back the flag edit.
-        If an authorized user flips the flag, ensure we have a UserDeactivationStatus for the user if-and-only-if the
-        user has been deactivated.
+        Args:
+            request (HttpRequest): The current request.
+            obj (User): The changed user, not saved yet.
+
+        Raises:
+            PermissionDenied: If the user has been anonymized. This rolls back the whole request, including the
+                related objects saved after the user.
+        """
+        old_obj = User.objects.select_for_update().get(pk=obj.pk)
+        if old_obj.is_anonymized:
+            raise PermissionDenied(_("An anonymized user can't be changed."))
+        self._evaluate_activation_status_update(request, obj, old_obj)
+
+    def _evaluate_activation_status_update(self, request: HttpRequest, obj: User, old_obj: User) -> None:
+        """Creates or deletes the deactivation status if the activation status of the user is changed.
+
+        If the requesting user may not change the activation status, the change of the flag is reverted and a warning
+        is shown. Otherwise the user has a ``UserDeactivationStatus`` if and only if the user is deactivated.
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (User): The changed user, not saved yet.
+            old_obj (User): The user as it is in the database.
         """
         is_active_new = obj.is_active
         is_active_old = old_obj.is_active
@@ -483,36 +559,34 @@ class UserAdmin(BaseUserAdmin):
             return
 
         # If we can go ahead with flipping the activation status, ensure the existence of a UserDeactivationStatu if
-        # and only if the user is getting deactivated
+        # and only if the user is getting deactivated. The deactivation time is always set to now: a status row may
+        # already exist without it (warning emails were sent) or with an old one, and the anonymization 10 years
+        # later is counted from it.
         if is_active_new:
             obj.reactivated_at = timezone.now()
             self._guarantee_deactivation_status_deletion(obj)
         else:
-            UserDeactivationStatus.objects.get_or_create(
-                user=obj,
-                defaults={
-                    "deactivated_at": timezone.now(),
-                },
-            )
+            UserDeactivationStatus.objects.update_or_create(user=obj, defaults={"deactivated_at": timezone.now()})
 
     @admin.action(permissions=["change"], description=_("Reactivate selected users"))
-    def reactivate_selected_users(self, request, queryset) -> None:
-        """
-        Admin action to reactivate selected users.
+    def reactivate_selected_users(self, request: HttpRequest, queryset: django_models.QuerySet) -> None:
+        """Admin action to reactivate the selected users.
 
-        This action sets is_active=True, updates reactivated_at timestamp, and deletes
-        any associated UserDeactivationStatus records. Only superusers can perform this action.
+        Sets ``is_active=True`` and the ``reactivated_at`` time, and deletes the deactivation status of each user.
+        Only users with the activation status change permission can run it. Anonymized users are skipped.
 
         Args:
-            request: The current HTTP request object.
-            queryset: The queryset of selected users.
+            request (HttpRequest): The current request.
+            queryset (QuerySet): The selected users.
         """
         if not request.user.has_activation_status_change_permission():
             return
 
         count = 0
         with transaction.atomic():
-            for user in queryset:
+            # Locked and filtered on the current rows, so a user who is being anonymized is skipped after it finishes
+            users = User.objects.select_for_update().filter(pk__in=queryset.values("pk"), anonymized_at__isnull=True)
+            for user in users:
                 user.is_active = True
                 user.reactivated_at = timezone.now()
                 user.save(update_fields=["is_active", "reactivated_at"])
@@ -520,6 +594,14 @@ class UserAdmin(BaseUserAdmin):
 
                 count += 1
 
+        anonymized_count = queryset.filter(anonymized_at__isnull=False).count()
+        if anonymized_count:
+            self.message_user(
+                request,
+                _("Skipped %(count)d anonymized user(s). An anonymized user can't be reactivated.")
+                % {"count": anonymized_count},
+                level="warning",
+            )
         self.message_user(
             request,
             _("Successfully reactivated %(count)d user(s).") % {"count": count},
@@ -537,7 +619,151 @@ class UserAdmin(BaseUserAdmin):
             # Already deleted by signal or doesn't exist
             pass
 
-    actions = ["reactivate_selected_users"]
+    def has_change_permission(self, request: HttpRequest, obj: Optional[User] = None) -> bool:
+        """Denies changing an anonymized user, so its data and rights can't be restored.
+
+        The change page of an anonymized user is shown read-only, and saving a change form that was opened before the
+        anonymization is refused.
+
+        Args:
+            request (HttpRequest): The current request.
+            obj (Optional[User]): The user being changed, or None for the user list.
+
+        Returns:
+            bool: False for an anonymized user, otherwise the default permission.
+        """
+        if obj is not None and obj.is_anonymized:
+            return False
+        return super().has_change_permission(request, obj)
+
+    @method_decorator(transaction.non_atomic_requests)
+    def changelist_view(self, request: HttpRequest, extra_context: Optional[dict] = None) -> HttpResponse:
+        """Shows the user list, and runs the anonymize action outside the request transaction.
+
+        The anonymize action commits each user in its own transaction, and its run log entry must be kept even if the
+        run fails. Under ``ATOMIC_REQUESTS`` an error would roll back the whole run log entry. Every other request,
+        such as the other actions and the list editing, runs in one transaction as ``ATOMIC_REQUESTS`` would.
+
+        Args:
+            request (HttpRequest): The current request.
+            extra_context (Optional[dict]): Extra template context.
+
+        Returns:
+            HttpResponse: The response of the user list.
+        """
+        if request.method == "POST" and _get_posted_action(request) == "anonymize_selected_users":
+            return super().changelist_view(request, extra_context)
+        with transaction.atomic(using=router.db_for_write(self.model)):
+            return super().changelist_view(request, extra_context)
+
+    def has_anonymize_permission(self, request: HttpRequest) -> bool:
+        """Allows only superusers to anonymize users.
+
+        Args:
+            request (HttpRequest): The current request.
+
+        Returns:
+            bool: True if the requesting user is a superuser.
+        """
+        return request.user.is_superuser
+
+    @admin.action(permissions=["anonymize"], description=_("Anonymize selected users"))
+    def anonymize_selected_users(
+        self, request: HttpRequest, queryset: django_models.QuerySet
+    ) -> Optional[TemplateResponse]:
+        """Admin action to anonymize the selected users who have been deactivated for 10 years.
+
+        The first request shows a confirmation page that lists the users that will be anonymized and the skipped
+        ones. The confirmation posts back all selected users, so the run log records the skipped ones with their
+        reason. The confirmed request anonymizes the eligible users and records the run in the anonymization run log.
+
+        Args:
+            request (HttpRequest): The current request.
+            queryset (QuerySet): The selected users.
+
+        Returns:
+            Optional[TemplateResponse]: The confirmation page, or None to return to the user list after anonymizing.
+        """
+        now = timezone.now()
+        users = list(queryset.select_related("deactivation_status").order_by("username"))
+        skipped = [(user, get_skip_reason(user, now)) for user in users]
+        eligible_users = [user for user, reason in skipped if reason is None]
+
+        if request.POST.get("post") != "yes":
+            return self._render_anonymize_confirmation(request, eligible_users, skipped)
+
+        try:
+            run = run_anonymization(users, source=UserAnonymizationSource.ADMIN, initiated_by=request.user)
+        except Exception:  # The run log entry and the application log record the error
+            self.message_user(
+                request,
+                format_html(
+                    str(_('Anonymization failed. See the <a href="{}">anonymization run log</a>.')),
+                    reverse("admin:users_useranonymizationrun_changelist"),
+                ),
+                level="error",
+            )
+            return None
+        self._message_anonymization_result(request, run)
+        return None
+
+    def _message_anonymization_result(self, request: HttpRequest, run: UserAnonymizationRun) -> None:
+        """Shows the counts of an anonymization run with a link to its run log entry.
+
+        The skipped users are the ones listed as skipped on the confirmation page, and the ones reactivated or
+        anonymized after it was shown. A run with skipped users is shown as a warning, and one with failures as an
+        error.
+
+        Args:
+            request (HttpRequest): The current request.
+            run (UserAnonymizationRun): The completed run.
+        """
+        if run.failed_count:
+            level = "error"
+        else:
+            level = "warning" if run.skipped_count else "success"
+        self.message_user(
+            request,
+            format_html(
+                str(_('Anonymized {} user(s), skipped {}, {} failed. See the <a href="{}">anonymization run log</a>.')),
+                run.anonymized_count,
+                run.skipped_count,
+                run.failed_count,
+                reverse("admin:users_useranonymizationrun_change", args=[run.pk]),
+            ),
+            level=level,
+        )
+
+    def _render_anonymize_confirmation(
+        self,
+        request: HttpRequest,
+        eligible_users: list[User],
+        skipped: list[tuple[User, Optional[UserAnonymizationSkipReason]]],
+    ) -> TemplateResponse:
+        """Renders the confirmation page of the anonymize action.
+
+        Args:
+            request (HttpRequest): The current request.
+            eligible_users (list[User]): The selected users that will be anonymized.
+            skipped (list[tuple[User, Optional[UserAnonymizationSkipReason]]]): All selected users with their skip
+                reason, or None if eligible.
+
+        Returns:
+            TemplateResponse: The confirmation page.
+        """
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Anonymize selected users"),
+            "opts": self.model._meta,
+            "eligible_users": eligible_users,
+            "skipped_users": [(user, reason.label) for user, reason in skipped if reason is not None],
+            "selected_users": [user for user, _reason in skipped],
+            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+            "media": self.media,
+        }
+        return TemplateResponse(request, "admin/users/user/anonymize_confirmation.html", context)
+
+    actions = ["reactivate_selected_users", "anonymize_selected_users"]
 
 
 @admin.register(UserDeactivationStatus)
@@ -644,6 +870,263 @@ class UserDeactivationStatusAdmin(admin.ModelAdmin):
             bool: True if user is superuser, False otherwise.
         """
         return request.user.is_superuser
+
+
+@admin.register(UserAnonymizationRun)
+class UserAnonymizationRunAdmin(admin.ModelAdmin):
+    """Read-only admin interface for the user anonymization run log."""
+
+    list_display = (
+        "id",
+        "started_at",
+        "completed_at",
+        "source",
+        "initiator",
+        "status",
+        "dry_run",
+        "retention_check_skipped",
+        "requested_count",
+        "anonymized_count",
+        "skipped_count",
+        "failed_count",
+        "without_deactivation_time_count",
+    )
+    list_filter = ("status", "source", "dry_run", "started_at")
+    search_fields = ("id", "initiated_by__username")
+    list_select_related = ("initiated_by",)
+    ordering = ("-started_at",)
+    readonly_fields = (
+        "id",
+        "started_at",
+        "completed_at",
+        "source",
+        "initiator",
+        "status",
+        "dry_run",
+        "retention_check_skipped",
+        "requested_count",
+        "anonymized_count",
+        "skipped_count",
+        "failed_count",
+        "without_deactivation_time_count",
+        "anonymized_users_list",
+        "skipped_users_list",
+        "failures_list",
+        "users_without_deactivation_time_list",
+        "error_message",
+    )
+    fieldsets = (
+        (
+            _("Run Information"),
+            {
+                "fields": (
+                    "id",
+                    "started_at",
+                    "completed_at",
+                    "source",
+                    "initiator",
+                    "status",
+                    "dry_run",
+                    "retention_check_skipped",
+                )
+            },
+        ),
+        (
+            _("Anonymization Statistics"),
+            {
+                "fields": (
+                    "requested_count",
+                    "anonymized_count",
+                    "skipped_count",
+                    "failed_count",
+                    "without_deactivation_time_count",
+                )
+            },
+        ),
+        (
+            _("Users"),
+            {
+                "fields": (
+                    "anonymized_users_list",
+                    "skipped_users_list",
+                    "failures_list",
+                    "users_without_deactivation_time_list",
+                )
+            },
+        ),
+        (_("Error Information"), {"fields": ("error_message",), "classes": ("collapse",)}),
+    )
+
+    @admin.display(description=_("Initiated by"), ordering="initiated_by__username")
+    def initiator(self, obj: UserAnonymizationRun) -> str:
+        """Shows the username of the user who started the run.
+
+        ``str(user)`` is used by default, but helusers returns the name or email, which is empty for many users.
+
+        Args:
+            obj (UserAnonymizationRun): The run.
+
+        Returns:
+            str: The username, or "-" if the user is not known.
+        """
+        return obj.initiated_by.username if obj.initiated_by else "-"
+
+    @admin.display(description=_("Anonymized users"))
+    def anonymized_users_list(self, obj: UserAnonymizationRun) -> str:
+        """Lists the anonymized users, or on a dry run the users that would be anonymized, as links.
+
+        Args:
+            obj (UserAnonymizationRun): The run.
+
+        Returns:
+            str: HTML list of the users.
+        """
+        return self._render_user_list([(user_id, "") for user_id in obj.anonymized_users])
+
+    @admin.display(description=_("Skipped users"))
+    def skipped_users_list(self, obj: UserAnonymizationRun) -> str:
+        """Lists the skipped users as links, with the reason.
+
+        Args:
+            obj (UserAnonymizationRun): The run.
+
+        Returns:
+            str: HTML list of the users.
+        """
+        return self._render_user_list(
+            [(entry["user_id"], self._skip_reason_label(entry["reason"])) for entry in obj.skipped_users]
+        )
+
+    @admin.display(description=_("Failures"))
+    def failures_list(self, obj: UserAnonymizationRun) -> str:
+        """Lists the users whose anonymization failed as links, with the failed step and error type.
+
+        Args:
+            obj (UserAnonymizationRun): The run.
+
+        Returns:
+            str: HTML list of the users.
+        """
+        return self._render_user_list(
+            [(entry["user_id"], f"{entry['step']} ({entry['error_type']})") for entry in obj.failures]
+        )
+
+    @admin.display(description=_("Inactive users without deactivation time"))
+    def users_without_deactivation_time_list(self, obj: UserAnonymizationRun) -> str:
+        """Lists the inactive users who had no deactivation time, so the run could not select them, as links.
+
+        Args:
+            obj (UserAnonymizationRun): The run.
+
+        Returns:
+            str: HTML list of the users.
+        """
+        return self._render_user_list([(user_id, "") for user_id in obj.users_without_deactivation_time])
+
+    @staticmethod
+    def _skip_reason_label(reason: str) -> str:
+        """Returns the translated label of a stored skip reason.
+
+        Args:
+            reason (str): The stored skip reason value.
+
+        Returns:
+            str: The label, or the stored value if it is not a known reason.
+        """
+        try:
+            return str(UserAnonymizationSkipReason(reason).label)
+        except ValueError:
+            return reason
+
+    def _render_user_list(self, entries: list[tuple[str, str]]) -> str:
+        """Renders users stored by id as links with their current username and deactivation time.
+
+        The run log stores ids only. The usernames are looked up when the page is shown, so an anonymized user shows
+        its anonymized username.
+
+        Args:
+            entries (list[tuple[str, str]]): User ids with a note to show after each user, or an empty note.
+
+        Returns:
+            str: HTML list of the users, or "-" if there are none.
+        """
+        if not entries:
+            return "-"
+        users = User.objects.filter(pk__in=[user_id for user_id, _note in entries]).select_related(
+            "deactivation_status"
+        )
+        users_by_id = {str(user.pk): user for user in users}
+        items = format_html_join(
+            "",
+            "<li>{}</li>",
+            ((self._user_line(user_id, users_by_id.get(user_id), note),) for user_id, note in entries),
+        )
+        return format_html('<ul style="margin: 0; padding-left: 1.2em;">{}</ul>', items)
+
+    @staticmethod
+    def _user_line(user_id: str, user: Optional[User], note: str) -> str:
+        """Renders one user of a run log list.
+
+        Args:
+            user_id (str): The stored user id.
+            user (Optional[User]): The user, or None if no user has the id any more.
+            note (str): Text shown after the user, or an empty string.
+
+        Returns:
+            str: HTML of the user: a link with the username, the id, the deactivation time and the note.
+        """
+        suffix = format_html(" &middot; {}", note) if note else ""
+        if user is None:
+            return format_html("{} &middot; {}{}", user_id, _("User not found"), suffix)
+
+        status = getattr(user, "deactivation_status", None)
+        deactivated_at = (
+            localize(timezone.localtime(status.deactivated_at).date()) if status and status.deactivated_at else "-"
+        )
+        return format_html(
+            '<a href="{}">{}</a> &middot; {} &middot; {}: {}{}',
+            reverse("admin:users_user_change", args=[user.pk]),
+            user.username,
+            user_id,
+            _("Deactivated at"),
+            deactivated_at,
+            suffix,
+        )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Disables manual creation of run log entries.
+
+        Args:
+            request (HttpRequest): Current admin request.
+
+        Returns:
+            bool: Always ``False``.
+        """
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Optional[Any] = None) -> bool:
+        """Disables editing of run log entries.
+
+        Args:
+            request (HttpRequest): Current admin request.
+            obj (Optional[Any]): Run being viewed, if any.
+
+        Returns:
+            bool: Always ``False``.
+        """
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Optional[Any] = None) -> bool:
+        """Disables deleting run log entries, so the log stays complete.
+
+        Args:
+            request (HttpRequest): Current admin request.
+            obj (Optional[Any]): Run being viewed, if any.
+
+        Returns:
+            bool: Always ``False``.
+        """
+        return False
 
 
 admin.site.register(User, UserAdmin)

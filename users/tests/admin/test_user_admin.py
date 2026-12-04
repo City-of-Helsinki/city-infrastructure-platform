@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from social_django.models import UserSocialAuth
 
-from traffic_control.tests.factories import UserFactory
+from traffic_control.tests.factories import UserDeactivationStatusFactory, UserFactory
 from users.admin import AuthenticationTypeFilter, ReactivatedFilter, UserAdmin
 from users.models import User, UserDeactivationStatus
 
@@ -746,3 +746,42 @@ def test_is_superuser_readonly_on_admin_page(client, make_superuser, expected_in
 
     admin_form = response.context["adminform"]
     assert ("is_superuser" in admin_form.readonly_fields) is expected_in_readonly
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "existing_deactivated_at",
+    (None, timezone.now() - timedelta(days=3650)),
+    ids=["status_from_warning_emails", "stale_status"],
+)
+def test_save_model_sets_deactivation_time_to_now(rf, admin_user, existing_deactivated_at) -> None:
+    target_user = UserFactory(is_active=True)
+    one_month_email_sent_at = timezone.now() - timedelta(days=30)
+    UserDeactivationStatusFactory(
+        user=target_user, deactivated_at=existing_deactivated_at, one_month_email_sent_at=one_month_email_sent_at
+    )
+    request = rf.post("/")
+    request.user = admin_user
+    request.session = {}
+    request._messages = FallbackStorage(request)
+    target_user.is_active = False
+    before_save = timezone.now()
+
+    UserAdmin(User, AdminSite()).save_model(request, obj=target_user, form=None, change=True)
+
+    status = UserDeactivationStatus.objects.get(user=target_user)
+    assert status.deactivated_at >= before_save
+    assert status.one_month_email_sent_at == one_month_email_sent_at
+
+
+@pytest.mark.django_db
+def test_add_user_in_admin_creates_user(admin_client) -> None:
+    password = "Kall3Kall3!12"
+
+    response = admin_client.post(
+        reverse("admin:users_user_add"),
+        {"username": "new_user", "usable_password": "true", "password1": password, "password2": password},
+    )
+
+    assert response.status_code == 302
+    assert User.objects.filter(username="new_user").exists()

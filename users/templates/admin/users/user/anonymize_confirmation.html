@@ -1,0 +1,60 @@
+{% extends "admin/base_site.html" %}
+{% load i18n l10n admin_urls static %}
+{% block extrahead %}
+    {{ block.super }}
+    {{ media }}
+    <script src="{% static 'admin/js/cancel.js' %}"
+            async></script>
+{% endblock %}
+{% block bodyclass %}
+    {{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} delete-confirmation delete-selected-confirmation
+{% endblock %}
+{% block breadcrumbs %}
+    <div class="breadcrumbs">
+        <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+        &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+        &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+        &rsaquo; {% translate "Anonymize selected users" %}
+    </div>
+{% endblock %}
+{% block content %}
+    {% if eligible_users %}
+        <p>
+            {% blocktranslate count counter=eligible_users|length %}The following user will be anonymized. Their personal data, login traces and references in audit logs will be removed permanently. This can't be undone.{% plural %}The following {{ counter }} users will be anonymized. Their personal data, login traces and references in audit logs will be removed permanently. This can't be undone.{% endblocktranslate %}
+        </p>
+        <ul>
+            {% for user in eligible_users %}<li>{{ user.username }}</li>{% endfor %}
+        </ul>
+    {% else %}
+        <p>{% translate "None of the selected users can be anonymized." %}</p>
+    {% endif %}
+    {% if skipped_users %}
+        <h2>{% translate "Skipped users" %}</h2>
+        <ul>
+            {% for user, reason in skipped_users %}<li>{{ user.username }}: {{ reason }}</li>{% endfor %}
+        </ul>
+    {% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <div>
+            {# All selected users are posted back, so the run log records the skipped ones with their reason #}
+            {% for user in selected_users %}
+                <input type="hidden"
+                       name="{{ action_checkbox_name }}"
+                       value="{{ user.pk|unlocalize }}" />
+            {% endfor %}
+            <input type="hidden"
+                   name="action"
+                   value="anonymize_selected_users" />
+            <input type="hidden"
+                   name="post"
+                   value="yes" />
+            {% if eligible_users %}
+                <input type="submit"
+                       value="{% translate "Yes, anonymize" %}" />
+            {% endif %}
+            <a href="#"
+               class="button cancel-link">{% translate "No, take me back" %}</a>
+        </div>
+    </form>
+{% endblock %}
