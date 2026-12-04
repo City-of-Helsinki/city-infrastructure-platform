@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from auditlog.context import set_actor
 from auditlog.models import LogEntry
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group, Permission
 from helusers.models import ADGroup
 from resilient_logger.sources.abstract_log_source_entry import AbstractLogSourceEntry
@@ -158,6 +159,26 @@ def test__user_free_text_resilient_logger_does_not_leak_user_pii(actor, user):
     changes = resilient_log_entry.get_document()["audit_event"]["extra"]["changes"]
     assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
     assert changes["additional_information"] == ["", "********"], "free text should be fully redacted"
+
+
+@pytest.mark.django_db
+def test__user_password_change_resilient_logger_does_not_leak_password_hash(actor):
+    with set_actor(actor):
+        user = UserFactory.create(username="erkki_salasana", password=make_password("correct horse battery staple"))
+        user_pk, password_hashes = user.pk, [user.password]
+        user.set_password("another correct horse battery")
+        user.save()
+        password_hashes.append(user.password)
+        user.delete()
+
+    auditlog_entries = LogEntry.objects.filter(object_pk=str(user_pk)).order_by("id")
+    actions = [auditlog_entry.action for auditlog_entry in auditlog_entries]
+    assert actions == [LogEntry.Action.CREATE, LogEntry.Action.UPDATE, LogEntry.Action.DELETE]
+    for auditlog_entry in auditlog_entries:
+        resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+        changes = resilient_log_entry.get_document()["audit_event"]["extra"]["changes"]
+        assert changes["password"] == ["********", "********"], "password should be fully redacted"
+        assert not [h for h in password_hashes if h in str(resilient_log_entry.get_document())], "password hash leaked"
 
 
 # Operations on other objects
