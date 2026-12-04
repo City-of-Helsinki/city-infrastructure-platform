@@ -16,8 +16,11 @@ from rest_framework.authtoken.models import Token
 
 from cityinfra.logger_extra.resilient_logger import cityinfra_resolve_actor
 from traffic_control.models import AdditionalSignPlan
+from traffic_control.services.virus_scan import add_virus_scan_errors_to_auditlog
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
+    AdditionalSignRealFactory,
+    AdditionalSignRealFileFactory,
     OperationalAreaFactory,
     ResponsibleEntityFactory,
     UserDeactivationStatusFactory,
@@ -208,6 +211,25 @@ def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: Use
 
 
 @pytest.mark.django_db
+def test__user_deactivation_status_resilient_logger_does_not_leak_user_pii(actor: User, user: User) -> None:
+    """Checks that a user's deactivation status is logged without the user's personal data, such as the username.
+
+    Args:
+        actor (User): The user who deactivates the other user.
+        user (User): The user who is deactivated.
+    """
+    with set_actor(actor):
+        deactivation_status = UserDeactivationStatusFactory.create(user=user)
+    auditlog_entry = (
+        LogEntry.objects.get_for_object(deactivation_status).filter(action=LogEntry.Action.CREATE).latest("id")
+    )
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    assert user.username not in auditlog_entry.object_repr, "log entry should not store the username"
+    assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
+    assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
+
+
+@pytest.mark.django_db
 def test__user_deleted_with_loaded_relations_resilient_logger_does_not_leak_token_or_username(
     actor: User, user: User
 ) -> None:
@@ -307,6 +329,49 @@ def test__actor_resolver_without_a_user(actor_data: dict | None) -> None:
         actor_data (dict | None): What resilient-logger passes for the actor.
     """
     assert cityinfra_resolve_actor(actor_data) == {"uuid": None, "version": None, "email": None, "cityinfra_pk": None}
+
+
+# Log entries our code writes itself
+
+
+@pytest.mark.django_db
+def test__file_relation_resilient_logger_does_not_leak_actor_pii(actor: User) -> None:
+    """Checks that the entry logged on a device when a file is attached to it contains no data of the actor.
+
+    Args:
+        actor (User): The user who attaches the file.
+    """
+    additional_sign_real = AdditionalSignRealFactory()
+    with set_actor(actor):
+        AdditionalSignRealFileFactory(additional_sign_real=additional_sign_real)
+    auditlog_entry = (
+        LogEntry.objects.get_for_object(additional_sign_real).filter(action=LogEntry.Action.UPDATE).latest("id")
+    )
+    assert "relations" in auditlog_entry.changes_dict, "the device should log the attached file"
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
+    assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
+
+
+@pytest.mark.django_db
+def test__virus_scan_failure_resilient_logger_does_not_leak_actor_pii(
+    actor: User, additional_sign_plan: AdditionalSignPlan
+) -> None:
+    """Checks that the entry logged for a virus scan failure contains no data of the uploader.
+
+    Args:
+        actor (User): The user who uploads the infected file.
+        additional_sign_plan (AdditionalSignPlan): The device the file is uploaded to.
+    """
+    errors = [{"detail": "file.pdf is infected", "viruses": ["Eicar-Test-Signature"], "file_name": "file.pdf"}]
+    with set_actor(actor):
+        add_virus_scan_errors_to_auditlog(errors, actor, additional_sign_plan)
+    auditlog_entry = (
+        LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.ACCESS).latest("id")
+    )
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
+    assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
 
 
 # M2M tests
