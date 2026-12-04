@@ -269,4 +269,5 @@ auditlog.register(
     User,
     m2m_fields={"operational_areas", "responsible_entities", "groups", "ad_groups", "user_permissions"},
     mask_fields={"first_name", "last_name", "email"},
+    mask_callable="users.utils.redact_audit_value",
 )

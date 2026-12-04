@@ -134,6 +134,20 @@ def test__user_deleted_resilient_logger_does_not_leak_user_pii(django_user_model
     assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
 
 
+@pytest.mark.django_db
+def test__user_masked_fields_resilient_logger_does_not_leak_partial_values(actor, user):
+    with set_actor(actor):
+        user.email = "erkki.uusi@example.com"
+        user.first_name = "Erkki-Pekka"
+        user.save()
+    auditlog_entry = LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.UPDATE).last()
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    changes = resilient_log_entry.get_document()["audit_event"]["extra"]["changes"]
+    assert changes["email"] == ["********", "********"], "masked fields should be fully redacted"
+    assert changes["first_name"] == ["********", "********"], "masked fields should be fully redacted"
+    assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
+
+
 # Operations on other objects
 
 
