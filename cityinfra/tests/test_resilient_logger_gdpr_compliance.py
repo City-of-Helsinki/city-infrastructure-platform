@@ -68,7 +68,7 @@ def user_pii_leaks(user, logentry: AbstractLogSourceEntry):
     leaks = []
     document = logentry.get_document()
     audit_event = document["audit_event"]
-    for user_field in ["email", "first_name", "last_name"]:
+    for user_field in ["email", "first_name", "last_name", "username"]:
         for event_field in audit_event:
             # NOTE (2026-05-18 thiago)
             # This check is unreliable in cases such as very short strings or None values, our test strings are long
@@ -146,6 +146,18 @@ def test__user_masked_fields_resilient_logger_does_not_leak_partial_values(actor
     assert changes["email"] == ["********", "********"], "masked fields should be fully redacted"
     assert changes["first_name"] == ["********", "********"], "masked fields should be fully redacted"
     assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
+
+
+@pytest.mark.django_db
+def test__user_free_text_resilient_logger_does_not_leak_user_pii(actor, user):
+    with set_actor(actor):
+        user.additional_information = f"Contact: {user.email}"
+        user.save()
+    auditlog_entry = LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.UPDATE).last()
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    changes = resilient_log_entry.get_document()["audit_event"]["extra"]["changes"]
+    assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
+    assert changes["additional_information"] == ["", "********"], "free text should be fully redacted"
 
 
 # Operations on other objects
