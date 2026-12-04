@@ -5,7 +5,7 @@
 msgid ""
 msgstr ""
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 14:58+0200\n"
+"POT-Creation-Date: 2026-12-04 10:59+0200\n"
 "Language: fi\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -182,6 +182,10 @@ msgstr "Ylläpitonäkymä"
 msgid "Admin Notifications"
 msgstr "Ylläpidon ilmoitukset"
 
+# AI translation - needs human review
+msgid "Admin action"
+msgstr "Ylläpidon toiminto"
+
 msgid "Admin import"
 msgstr "Tuonti ylläpitonäkymässä"
 
@@ -203,6 +207,44 @@ msgstr ""
 
 msgid "Amount"
 msgstr "Määrä"
+
+# AI translation - needs human review
+msgid "An anonymized user can't be changed."
+msgstr "Anonymisoitua käyttäjää ei voi muuttaa."
+
+# AI translation - needs human review
+msgid "Anonymization"
+msgstr "Anonymisointi"
+
+# AI translation - needs human review
+msgid "Anonymization Statistics"
+msgstr "Anonymisoinnin tilastot"
+
+# AI translation - needs human review
+msgid "Anonymization failed. See the <a href=\"{}\">anonymization run log</a>."
+msgstr ""
+"Anonymisointi epäonnistui. Katso <a href=\"{}\">anonymisointisuoritusten "
+"loki</a>."
+
+# AI translation - needs human review
+msgid "Anonymize selected users"
+msgstr "Anonymisoi valitut käyttäjät"
+
+# AI translation - needs human review
+msgid "Anonymized at"
+msgstr "Anonymisoitu"
+
+# AI translation - needs human review
+msgid "Anonymized users"
+msgstr "Anonymisoidut käyttäjät"
+
+# AI translation - needs human review
+msgid ""
+"Anonymized {} user(s), skipped {}, {} failed. See the <a "
+"href=\"{}\">anonymization run log</a>."
+msgstr ""
+"Anonymisoitiin {} käyttäjä(ä), ohitettiin {}, {} epäonnistui. Katso <a "
+"href=\"{}\">anonymisointisuoritusten loki</a>."
 
 msgid "Any date"
 msgstr "Mikä tahansa päivä"
@@ -937,6 +979,10 @@ msgstr ""
 msgid "Error message if the migration failed."
 msgstr "Virheilmoitus, jos migraatio epäonnistui."
 
+# AI translation - needs human review
+msgid "Error message if the whole run failed."
+msgstr "Virheilmoitus, jos koko suoritus epäonnistui."
+
 #, python-format
 msgid "Error: Could not find %(model_name)s with id %(id)s."
 msgstr "Virhe: %(model_name)s tunnisteella %(id)s ei löytynyt."
@@ -981,8 +1027,17 @@ msgstr "Erittän suuri"
 msgid "Extra feature info"
 msgstr "Kohteesta esitettävän tiedon lisämääritykset"
 
+# AI translation - needs human review
 msgid "Failed"
-msgstr ""
+msgstr "Epäonnistui"
+
+# AI translation - needs human review
+msgid "Failed users"
+msgstr "Epäonnistuneet käyttäjät"
+
+# AI translation - needs human review
+msgid "Failures"
+msgstr "Epäonnistumiset"
 
 msgid "Fallen"
 msgstr "Kaatunut"
@@ -1409,6 +1464,37 @@ msgstr "Tunniste"
 
 # AI translation - needs human review
 msgid ""
+"Ids of the anonymized users. On a dry run, the users that would be "
+"anonymized."
+msgstr ""
+"Anonymisoitujen käyttäjien tunnisteet. Testiajossa käyttäjät, jotka "
+"anonymisoitaisiin."
+
+# AI translation - needs human review
+msgid ""
+"Ids of the inactive users who still have no deactivation time when the run "
+"ends. They are never anonymized automatically, but can be anonymized from "
+"the shell."
+msgstr ""
+"Niiden käytöstä poistettujen käyttäjien tunnisteet, joilla ei edelleenkään "
+"ole käytöstäpoistoaikaa suorituksen päättyessä. Heitä ei koskaan "
+"anonymisoida automaattisesti, mutta heidät voi anonymisoida shellistä."
+
+# AI translation - needs human review
+msgid "Ids of the requested users that were not anonymized, with the reason."
+msgstr ""
+"Niiden pyydettyjen käyttäjien tunnisteet, joita ei anonymisoitu, sekä syy."
+
+# AI translation - needs human review
+msgid ""
+"Ids of the users whose anonymization failed, with the failed step and error "
+"type."
+msgstr ""
+"Niiden käyttäjien tunnisteet, joiden anonymisointi epäonnistui, sekä "
+"epäonnistunut vaihe ja virhetyyppi."
+
+# AI translation - needs human review
+msgid ""
 "If enabled, this user will receive admin notification emails about user "
 "deactivations and system events. Only users with valid email addresses will "
 "receive notifications."
@@ -1460,14 +1546,19 @@ msgstr "Tuonnin tiedot"
 msgid "Import run"
 msgstr "Tuontiajo"
 
+# AI translation - needs human review
 msgid "In progress"
-msgstr ""
+msgstr "Käynnissä"
 
 msgid "In use"
 msgstr "Käytössä"
 
 msgid "Inactive"
 msgstr "Pysyvästi poissa käytöstä"
+
+# AI translation - needs human review
+msgid "Inactive users without deactivation time"
+msgstr "Käytöstä poistetut käyttäjät ilman käytöstäpoistoaikaa"
 
 msgid "Indicates if this object is double sided"
 msgstr "Kertoo, onko tämä objekti kaksipuolinen"
@@ -1484,6 +1575,10 @@ msgstr "Opastusmerkki"
 
 msgid "Infrared sensor"
 msgstr "Infrapunailmaisin"
+
+# AI translation - needs human review
+msgid "Initiated by"
+msgstr "Käynnistäjä"
 
 # AI translation - needs human review
 msgid "Inspect feature in map view"
@@ -1805,8 +1900,16 @@ msgstr ""
 "Kilvelle tehdyt ylläpitotoimenpiteet, esim. pesu, suoristus tai maalaus."
 
 # AI translation - needs human review
+msgid "Manage.py shell"
+msgstr "Manage.py shell"
+
+# AI translation - needs human review
 msgid "Management Command Usage Tracker"
 msgstr "Hallintakomennon käyttöseuranta"
+
+# AI translation - needs human review
+msgid "Management command"
+msgstr "Hallintakomento"
 
 msgid "Mandatory sign"
 msgstr "Määräysmerkki"
@@ -2149,8 +2252,16 @@ msgid "No, continue to edit"
 msgstr "En, jatka muokkaamista"
 
 # AI translation - needs human review
+msgid "No, take me back"
+msgstr "Ei, vie minut takaisin"
+
+# AI translation - needs human review
 msgid "None"
 msgstr "Ei mikään"
+
+# AI translation - needs human review
+msgid "None of the selected users can be anonymized."
+msgstr "Yhtäkään valituista käyttäjistä ei voi anonymisoida."
 
 # AI translation - needs human review
 msgid ""
@@ -2261,7 +2372,9 @@ msgstr "Avattava yhteys"
 
 # AI translation - needs human review
 msgid "Opens the saved location in a new tab. Unsaved changes are not shown."
-msgstr "Avaa tallennetun sijainnin uudessa välilehdessä. Tallentamattomia muutoksia ei näytetä."
+msgstr ""
+"Avaa tallennetun sijainnin uudessa välilehdessä. Tallentamattomia muutoksia "
+"ei näytetä."
 
 msgid "Operation"
 msgstr "Toimenpide"
@@ -2421,8 +2534,9 @@ msgstr "Ylätason merkin tunnus"
 msgid "Parent sign code"
 msgstr "Ylätason merkin koodi"
 
+# AI translation - needs human review
 msgid "Partially failed"
-msgstr ""
+msgstr "Osittain epäonnistui"
 
 msgid "Path or name of the JSON file containing the operations to be reverted."
 msgstr ""
@@ -2730,6 +2844,10 @@ msgstr "Korvaaja"
 msgid "Replaces"
 msgstr "Korvaa"
 
+# AI translation - needs human review
+msgid "Requested users"
+msgstr "Pyydetyt käyttäjät"
+
 msgid "Responsible Entities"
 msgstr "Vastuutahot"
 
@@ -2759,6 +2877,10 @@ msgstr "Tulokset"
 
 msgid "Results Summary"
 msgstr "Tulosteen yhteenveto"
+
+# AI translation - needs human review
+msgid "Retention check skipped"
+msgstr "Säilytysajan tarkistus ohitettu"
 
 msgid "Reversible lane"
 msgstr "Vaihtuvasuuntainen kaista"
@@ -3047,6 +3169,15 @@ msgstr "Tiemerkinnän koko."
 msgid "Size of the signpost. Enter only if device has a non-standard size."
 msgstr "Opasteen koko. Anna vain, jos laite ei ole standardikokoinen."
 
+# AI translation - needs human review
+#, python-format
+msgid ""
+"Skipped %(count)d anonymized user(s). An anonymized user can't be "
+"reactivated."
+msgstr ""
+"Ohitettiin %(count)d anonymisoitu(a) käyttäjä(ä). Anonymisoitua käyttäjää ei "
+"voi aktivoida uudelleen."
+
 msgid "Skipped (No Changes Needed)"
 msgstr "Ohitettu (muutoksia ei tarvita)"
 
@@ -3056,6 +3187,10 @@ msgstr "Ohitettujen lukumäärä"
 
 msgid "Skipped fix count"
 msgstr ""
+
+# AI translation - needs human review
+msgid "Skipped users"
+msgstr "Ohitetut käyttäjät"
 
 msgid "Slidegate valve cap"
 msgstr "Venttilihattu"
@@ -3068,6 +3203,10 @@ msgstr "Aurinkopaneeli"
 
 msgid "Sound beacon"
 msgstr "Äänimajakka"
+
+# AI translation - needs human review
+msgid "Source"
+msgstr "Lähde"
 
 msgid "Source id"
 msgstr "Lähde-id"
@@ -3282,6 +3421,23 @@ msgstr "Kilven laitetyyppikoodi Suomen vanhassa tieliikennelaissa."
 
 msgid "The entity responsible for the mount (if electric)."
 msgstr "Kiinnityskohteesta (jos sähköinen) vastaava taho."
+
+# AI translation - needs human review
+#, python-format
+msgid ""
+"The following user will be anonymized. Their personal data, login traces and "
+"references in audit logs will be removed permanently. This can't be undone."
+msgid_plural ""
+"The following %(counter)s users will be anonymized. Their personal data, "
+"login traces and references in audit logs will be removed permanently. This "
+"can't be undone."
+msgstr[0] ""
+"Seuraava käyttäjä anonymisoidaan. Käyttäjän henkilötiedot, kirjautumisjäljet "
+"ja viittaukset auditointilokeissa poistetaan pysyvästi. Tätä ei voi perua."
+msgstr[1] ""
+"Seuraavat %(counter)s käyttäjää anonymisoidaan. Heidän henkilötietonsa, "
+"kirjautumisjälkensä ja viittaukset auditointilokeissa poistetaan pysyvästi. "
+"Tätä ei voi perua."
 
 msgid ""
 "The height of the mount from the ground, measured from the top in "
@@ -3498,6 +3654,14 @@ msgstr "Aikaleima, jolloin migraatio valmistui (onnistuneesti tai virheellä)."
 # AI translation - needs human review
 msgid "Timestamp when the migration was started."
 msgstr "Aikaleima, jolloin migraatio aloitettiin."
+
+# AI translation - needs human review
+msgid ""
+"Timestamp when the personal data of this user was anonymized. Anonymization "
+"can't be undone."
+msgstr ""
+"Aikaleima, jolloin tämän käyttäjän henkilötiedot anonymisoitiin. "
+"Anonymisointia ei voi perua."
 
 msgid "Timestamp when the run finished."
 msgstr ""
@@ -3824,6 +3988,14 @@ msgid "User"
 msgstr "Käyttäjä"
 
 # AI translation - needs human review
+msgid "User Anonymization Run"
+msgstr "Käyttäjien anonymisointisuoritus"
+
+# AI translation - needs human review
+msgid "User Anonymization Runs"
+msgstr "Käyttäjien anonymisointisuoritukset"
+
+# AI translation - needs human review
 msgid "User Deactivation Status"
 msgstr "Käyttäjän käytöstäpoiston tila"
 
@@ -3834,11 +4006,31 @@ msgstr "Käyttäjien käytöstäpoiston tilat"
 msgid "User agent"
 msgstr ""
 
+# AI translation - needs human review
+msgid "User has not been deactivated long enough"
+msgstr "Käyttäjä ei ole ollut poissa käytöstä tarpeeksi kauan"
+
+# AI translation - needs human review
+msgid "User is a protected system user"
+msgstr "Käyttäjä on suojattu järjestelmäkäyttäjä"
+
+# AI translation - needs human review
+msgid "User is active"
+msgstr "Käyttäjä on aktiivinen"
+
 #, python-format
 msgid "User is active, but last login was %(days)d days ago"
 msgstr ""
 "Käyttäjätunnus on voimassa, mutta viimeisin kirjautuminen on %(days)d päivää "
 "sitten"
+
+# AI translation - needs human review
+msgid "User is already anonymized"
+msgstr "Käyttäjä on jo anonymisoitu"
+
+# AI translation - needs human review
+msgid "User not found"
+msgstr "Käyttäjää ei löydy"
 
 msgid "User session"
 msgstr ""
@@ -3852,6 +4044,11 @@ msgstr ""
 # AI translation - needs human review
 msgid "User who executed the migration command."
 msgstr "Käyttäjä, joka suoritti migraatiokomennon."
+
+# AI translation - needs human review
+msgid "User who started the run. The system user for the management command."
+msgstr ""
+"Käyttäjä, joka käynnisti suorituksen. Hallintakomennolla järjestelmäkäyttäjä."
 
 msgid "Users"
 msgstr "Käyttäjät"
@@ -4031,6 +4228,10 @@ msgid "When was usage tracking for this command started"
 msgstr "Milloin tämän komennon käyttöseuranta aloitettiin"
 
 # AI translation - needs human review
+msgid "Where the anonymization run was started from."
+msgstr "Mistä anonymisointisuoritus käynnistettiin."
+
+# AI translation - needs human review
 msgid ""
 "Whether a corresponding AdditionalSignPlan was found for traffic_sign_plan."
 msgstr "Löytyikö traffic_sign_plan-viittaukselle vastaava AdditionalSignPlan."
@@ -4052,6 +4253,10 @@ msgstr "Käytettiinkö pysyvää poistotilaa (true) vai pehmeää poistoa (false
 # AI translation - needs human review
 msgid "Whether multiple E2/521 signs were found on the same mount."
 msgstr "Löytyikö samasta kiinnikkeestä useita E2/521-merkkejä."
+
+# AI translation - needs human review
+msgid "Whether no users were changed."
+msgstr "Jätettiinkö käyttäjät muuttamatta."
 
 # AI translation - needs human review
 msgid ""
@@ -4078,6 +4283,12 @@ msgstr "Oliko tämä koeajo (todellisia muutoksia ei tehty)."
 msgid "Whether this was a dry run (no files were deleted)."
 msgstr ""
 
+# AI translation - needs human review
+msgid ""
+"Whether users were anonymized without requiring 10 years since deactivation."
+msgstr ""
+"Anonymisoitiinko käyttäjät vaatimatta 10 vuotta käytöstä poistamisesta."
+
 msgid "White"
 msgstr "Valkoinen"
 
@@ -4101,6 +4312,10 @@ msgstr "Kyllä"
 
 msgid "Yes, I’m sure"
 msgstr "Kyllä, olen varma "
+
+# AI translation - needs human review
+msgid "Yes, anonymize"
+msgstr "Kyllä, anonymisoi"
 
 msgid ""
 "You do not have a permission to create devices without a responsible entity "
