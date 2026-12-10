@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.53.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.52.0...city-infrastructure-platform-v1.53.0) (2026-12-10)
+
+
+### Features
+
+* Extend audit logging to more models and signpost relations ([8b8a6bd](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/8b8a6bd6bcf3117b3d25782640c7aafb3aaa7ae0))
+
+
+### Bug Fixes
+
+* **deps:** Update django-helusers, social-auth-core and social-auth-app-django ([67d78a3](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/67d78a39f15d76f5da955784cd462cd3e63e613b))
+
 ## [1.52.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.51.0...city-infrastructure-platform-v1.52.0) (2026-12-03)
 
 
