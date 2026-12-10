@@ -25,7 +25,7 @@ from users.utils import AUDITLOG_MISSING_VALUE, REDACTED_AUDIT_VALUE
 pytestmark = pytest.mark.usefixtures("settings")
 
 # Written out instead of read from the auditlog registration, so that a field dropped from it fails the tests
-MASKED_USER_FIELDS = ["first_name", "last_name", "email"]
+MASKED_USER_FIELDS = ["first_name", "last_name", "email", "username", "additional_information"]
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def user_pii_leaks(user, logentry: AbstractLogSourceEntry):
     leaks = []
     document = logentry.get_document()
     audit_event = document["audit_event"]
-    for user_field in ["email", "first_name", "last_name"]:
+    for user_field in ["email", "first_name", "last_name", "username"]:
         for event_field in audit_event:
             # NOTE (2026-05-18 thiago)
             # This check is unreliable in cases such as very short strings or None values, our test strings are long
@@ -148,10 +148,22 @@ def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: Use
         actor (User): The user who creates, changes and deletes the other user.
     """
     assert set(auditlog.get_model_fields(User)["mask_fields"]) == set(MASKED_USER_FIELDS), "test every masked field"
-    before = {"email": "erkki.salasana@example.com", "first_name": "Erkki", "last_name": "Salasana"}
-    after = {"email": "erkki.uusi@example.com", "first_name": "Erkki-Pekka", "last_name": "Uusi-Salasana"}
+    before = {
+        "username": "erkki_salasana",
+        "email": "erkki.salasana@example.com",
+        "first_name": "Erkki",
+        "last_name": "Salasana",
+        "additional_information": "Contact: erkki.salasana@example.com",
+    }
+    after = {
+        "username": "erkki_uusi",
+        "email": "erkki.uusi@example.com",
+        "first_name": "Erkki-Pekka",
+        "last_name": "Uusi-Salasana",
+        "additional_information": "Contact: erkki.uusi@example.com",
+    }
     with set_actor(actor):
-        user = UserFactory.create(username="erkki_salasana", **before)
+        user = UserFactory.create(**before)
         user_pk = user.pk
         for field, value in after.items():
             setattr(user, field, value)

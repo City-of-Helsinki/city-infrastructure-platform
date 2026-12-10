@@ -60,7 +60,7 @@ def user_pii_leaks(user: User | UserFactory, logentry: LogEntry):
     Checks for user PII leaks in a LogEntry object
     """
     leaks = []
-    for user_field in ["email", "first_name", "last_name"]:
+    for user_field in ["email", "first_name", "last_name", "username"]:
         for logentry_field in logentry.__dict__:
             # NOTE (2026-04-30 thiago)
             # This check is unreliable in cases such as very short strings or None values, our test strings are long
