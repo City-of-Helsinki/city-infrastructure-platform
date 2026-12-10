@@ -11,6 +11,7 @@ from factory.django import DjangoModelFactory
 from pytest_django.fixtures import SettingsWrapper
 
 from traffic_control.admin.mount import MountPlanAdmin, MountSignTableAdminMixin
+from traffic_control.admin.utils import can_view_in_admin
 from traffic_control.enums import Lifecycle
 from traffic_control.models import MountPlan, TrafficSignPlan
 from traffic_control.tests.admin.admin_form_data import change_page_post_data
@@ -284,5 +285,5 @@ def test_mount_sign_table_is_empty_when_sign_models_are_not_registered(rf: Reque
     request.user = get_user(admin=True)
     model_admin = MountPlanAdmin(MountPlan, AdminSite(name="empty_admin"))
 
-    assert model_admin._can_view(request, TrafficSignPlan) is False
+    assert can_view_in_admin(model_admin.admin_site, request, TrafficSignPlan) is False
     assert model_admin._render_sign_table(request, MountPlanFactory()) == ""
