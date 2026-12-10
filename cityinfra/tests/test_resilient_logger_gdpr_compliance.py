@@ -124,7 +124,7 @@ def value_referenced(value: Any, logentry: AbstractLogSourceEntry):
 
 @pytest.mark.django_db
 def test__user_created_resilient_logger_does_not_leak_user_pii(user):
-    auditlog_entry = LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.CREATE).last()
+    auditlog_entry = LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.CREATE).latest("id")
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
     assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
@@ -137,7 +137,7 @@ def test__user_updated_resilient_logger_does_not_leak_user_pii(user):
     user.last_name = "Example"
     user.username = "xavier_example"
     user.save()
-    auditlog_entry = LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.UPDATE).last()
+    auditlog_entry = LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.UPDATE).latest("id")
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
     assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
@@ -146,7 +146,9 @@ def test__user_updated_resilient_logger_does_not_leak_user_pii(user):
 @pytest.mark.django_db
 def test__user_deleted_resilient_logger_does_not_leak_user_pii(django_user_model, user):
     user.delete()
-    auditlog_entry = LogEntry.objects.get_for_model(django_user_model).filter(action=LogEntry.Action.DELETE).last()
+    auditlog_entry = (
+        LogEntry.objects.get_for_model(django_user_model).filter(action=LogEntry.Action.DELETE).latest("id")
+    )
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
     assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
@@ -244,7 +246,9 @@ def test__user_one_to_one_relations_are_excluded_from_audit_log() -> None:
 
 @pytest.mark.django_db
 def test__object_created_resilient_logger_does_not_leak_actor_pii(actor, additional_sign_plan):
-    auditlog_entry = LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.CREATE).last()
+    auditlog_entry = (
+        LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.CREATE).latest("id")
+    )
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
     assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
@@ -255,7 +259,9 @@ def test__object_updated_resilient_logger_does_not_leak_actor_pii(actor, user, a
     with set_actor(actor):
         additional_sign_plan.updated_by = user
         additional_sign_plan.save()
-    auditlog_entry = LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.UPDATE).last()
+    auditlog_entry = (
+        LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.UPDATE).latest("id")
+    )
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
     assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
@@ -267,7 +273,9 @@ def test__object_updated_resilient_logger_does_not_leak_actor_pii(actor, user, a
 def test__object_deleted_resilient_logger_does_not_leak_actor_pii(actor, additional_sign_plan, django_user_model):
     with set_actor(actor):
         additional_sign_plan.delete()
-    auditlog_entry = LogEntry.objects.get_for_model(AdditionalSignPlan).filter(action=LogEntry.Action.DELETE).last()
+    auditlog_entry = (
+        LogEntry.objects.get_for_model(AdditionalSignPlan).filter(action=LogEntry.Action.DELETE).latest("id")
+    )
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
     assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
@@ -321,7 +329,7 @@ def test__m2m_relations_do_not_leak_user_pii(actor, user, get_related_obj, actor
     with set_actor(actor):
         getattr(actor, actor_relation).add(related_obj)
         actor.save()
-    auditlog_entry = LogEntry.objects.get_for_object(actor).filter(action=LogEntry.Action.UPDATE).last()
+    auditlog_entry = LogEntry.objects.get_for_object(actor).filter(action=LogEntry.Action.UPDATE).latest("id")
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(actor, resilient_log_entry) == [], "log entry should not store actor PII"
     assert value_referenced(actor.pk, resilient_log_entry), "log entry should reference actor PK"
@@ -330,7 +338,7 @@ def test__m2m_relations_do_not_leak_user_pii(actor, user, get_related_obj, actor
     with set_actor(actor):
         getattr(related_obj, related_relation).add(user)
         related_obj.save()
-    auditlog_entry = LogEntry.objects.get_for_object(related_obj).filter(action=LogEntry.Action.UPDATE).last()
+    auditlog_entry = LogEntry.objects.get_for_object(related_obj).filter(action=LogEntry.Action.UPDATE).latest("id")
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(user, resilient_log_entry) == [], "log entry should not store user PII"
     assert value_referenced(user.pk, resilient_log_entry), "log entry should reference user PK"
