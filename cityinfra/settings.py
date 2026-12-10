@@ -207,6 +207,8 @@ BASE_URL = env("BASE_URL")
 # Exclude the IP address from audit logging
 # https://django-auditlog.readthedocs.io/en/latest/usage.html#settings
 AUDITLOG_DISABLE_REMOTE_ADDR = True
+# Hide masked fields of every model completely. auditlog's own mask leaves half of a value, e.g. an email, readable.
+AUDITLOG_MASK_CALLABLE = "users.utils.redact_audit_value"
 
 # https://github.com/City-of-Helsinki/django-resilient-logger
 RESILIENT_LOGGER = {

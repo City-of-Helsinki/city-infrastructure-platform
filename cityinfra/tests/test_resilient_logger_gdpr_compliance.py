@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from auditlog.context import set_actor
 from auditlog.models import LogEntry
+from auditlog.registry import auditlog
 from django.contrib.auth.models import Group, Permission
 from helusers.models import ADGroup
 from resilient_logger.sources.abstract_log_source_entry import AbstractLogSourceEntry
@@ -18,8 +19,13 @@ from traffic_control.tests.factories import (
     ResponsibleEntityFactory,
     UserFactory,
 )
+from users.models import User
+from users.utils import AUDITLOG_MISSING_VALUE, REDACTED_AUDIT_VALUE
 
 pytestmark = pytest.mark.usefixtures("settings")
+
+# Written out instead of read from the auditlog registration, so that a field dropped from it fails the tests
+MASKED_USER_FIELDS = ["first_name", "last_name", "email"]
 
 
 @pytest.fixture
@@ -132,6 +138,43 @@ def test__user_deleted_resilient_logger_does_not_leak_user_pii(django_user_model
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
     assert value_referenced(user.pk, resilient_log_entry), "resilient log entry should reference user PK"
+
+
+@pytest.mark.django_db
+def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: User) -> None:
+    """Checks that a user's masked fields are fully redacted on create, change and delete.
+
+    Args:
+        actor (User): The user who creates, changes and deletes the other user.
+    """
+    assert set(auditlog.get_model_fields(User)["mask_fields"]) == set(MASKED_USER_FIELDS), "test every masked field"
+    before = {"email": "erkki.salasana@example.com", "first_name": "Erkki", "last_name": "Salasana"}
+    after = {"email": "erkki.uusi@example.com", "first_name": "Erkki-Pekka", "last_name": "Uusi-Salasana"}
+    with set_actor(actor):
+        user = UserFactory.create(username="erkki_salasana", **before)
+        user_pk = user.pk
+        for field, value in after.items():
+            setattr(user, field, value)
+        user.save()
+        user.delete()
+
+    redacted, missing = REDACTED_AUDIT_VALUE, AUDITLOG_MISSING_VALUE
+    expected_changes = {
+        LogEntry.Action.CREATE: {field: [missing, redacted] for field in MASKED_USER_FIELDS},
+        LogEntry.Action.UPDATE: {field: [redacted, redacted] for field in MASKED_USER_FIELDS},
+        LogEntry.Action.DELETE: {field: [redacted, missing] for field in MASKED_USER_FIELDS},
+    }
+    personal_values = [*before.values(), *after.values()]
+    auditlog_entries = LogEntry.objects.get_for_model(User).filter(object_pk=str(user_pk)).order_by("id")
+    actions = [auditlog_entry.action for auditlog_entry in auditlog_entries]
+    assert actions == list(expected_changes), "the user should be logged as created, changed and deleted"
+    for auditlog_entry in auditlog_entries:
+        document = DjangoAuditLogSourceEntry(auditlog_entry).get_document()
+        for field, expected in expected_changes[auditlog_entry.action].items():
+            assert auditlog_entry.changes_dict[field] == expected, f"log entry should redact {field}"
+            assert document["audit_event"]["extra"]["changes"][field] == expected, f"document should redact {field}"
+        stored_and_sent = f"{auditlog_entry.object_repr} {document}"
+        assert not [value for value in personal_values if value in stored_and_sent], "personal data was logged"
 
 
 # Operations on other objects
