@@ -6,12 +6,10 @@ from django.contrib.admin import (
     RelatedOnlyFieldListFilter,
     SimpleListFilter,
 )
-from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.gis import admin
 from django.db import models
 from django.http import HttpRequest, HttpResponse
 from django.template.loader import render_to_string
-from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from guardian.admin import GuardedModelAdmin
 from rangefilter.filters import DateRangeFilterBuilder
@@ -26,7 +24,9 @@ from traffic_control.admin.common import (
     TrafficControlOperationInlineBase,
 )
 from traffic_control.admin.utils import (
+    admin_url,
     AdminFieldInitialValuesMixin,
+    can_view_in_admin,
     DeviceComparisonAdminMixin,
 )
 from traffic_control.enums import Condition, InstallationStatus
@@ -149,7 +149,7 @@ def _sign_row(sign: MountSign) -> dict[str, Any]:
     meta = sign._meta
     return {
         "id": sign.pk,
-        "url": reverse(f"admin:{meta.app_label}_{meta.model_name}_change", args=[sign.pk]),
+        "url": admin_url(type(sign), "change", sign.pk),
         "type": meta.verbose_name,
         "device_type_preview": PreviewDeviceTypeRelationMixin.device_type_preview(sign),
         "height": sign.height,
@@ -211,22 +211,6 @@ class MountSignTableAdminMixin:
             context["mount_sign_table"] = self._render_sign_table(request, obj)
         return super().render_change_form(request, context, add, change, form_url, obj)
 
-    def _can_view(self, request: HttpRequest, model: type[models.Model]) -> bool:
-        """Checks whether the user may view a sign model through its admin on this admin site.
-
-        Args:
-            request (HttpRequest): The current request.
-            model (type[models.Model]): The sign model.
-
-        Returns:
-            bool: True if the model is registered on this site and the user may view it.
-        """
-        try:
-            model_admin = self.admin_site.get_model_admin(model)
-        except NotRegistered:
-            return False
-        return model_admin.has_view_permission(request)
-
     def _render_sign_table(self, request: HttpRequest, obj: models.Model) -> str:
         """Renders the sign table with the signs whose model the user may view.
 
@@ -237,7 +221,9 @@ class MountSignTableAdminMixin:
         Returns:
             str: The rendered HTML, or "" when the user may view none of the sign models.
         """
-        visible_models = tuple(model for model in self.sign_models if self._can_view(request, model))
+        visible_models = tuple(
+            model for model in self.sign_models if can_view_in_admin(self.admin_site, request, model)
+        )
         if not visible_models:
             return ""
         signs = [sign for sign in self.get_mount_signs(obj) if isinstance(sign, visible_models)]
