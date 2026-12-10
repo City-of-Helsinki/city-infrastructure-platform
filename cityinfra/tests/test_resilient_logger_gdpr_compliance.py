@@ -12,12 +12,14 @@ from resilient_logger.sources.abstract_log_source_entry import AbstractLogSource
 from resilient_logger.sources.django_audit_log_source_entry import DjangoAuditLogSourceEntry
 from resilient_logger.utils import get_resilient_logger_config
 from resilient_logger.workarounds.utils import safe_object_repr
+from rest_framework.authtoken.models import Token
 
 from traffic_control.models import AdditionalSignPlan
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
     OperationalAreaFactory,
     ResponsibleEntityFactory,
+    UserDeactivationStatusFactory,
     UserFactory,
 )
 from users.models import User
@@ -200,6 +202,40 @@ def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: Use
             assert document["audit_event"]["extra"]["changes"][field] == expected, f"document should redact {field}"
         stored_and_sent = f"{auditlog_entry.object_repr} {document}"
         assert not [value for value in personal_values if value in stored_and_sent], "personal data was logged"
+
+
+@pytest.mark.django_db
+def test__user_deleted_with_loaded_relations_resilient_logger_does_not_leak_token_or_username(
+    actor: User, user: User
+) -> None:
+    """Checks that deleting a user whose API token and deactivation status are loaded logs neither of them as text.
+
+    The token's text is the token itself, and the deactivation status's text contains the username.
+
+    Args:
+        actor (User): The user who deletes the other user.
+        user (User): The user who is deleted.
+    """
+    token = Token.objects.create(user=user)
+    UserDeactivationStatusFactory.create(user=user)
+    user_with_relations = User.objects.select_related("auth_token", "deactivation_status").get(pk=user.pk)
+    with set_actor(actor):
+        user_with_relations.delete()
+
+    auditlog_entry = LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.DELETE).latest("id")
+    resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
+    assert token.key not in str(resilient_log_entry.get_document()), "the API token should not be logged"
+    assert user_pii_leaks(user, resilient_log_entry) == [], "resilient log entry should not store user PII"
+
+
+def test__user_one_to_one_relations_are_excluded_from_audit_log() -> None:
+    """Checks that every one-to-one relation to a user is left out of the user's audit log.
+
+    When such a relation is loaded, auditlog logs it as its text, which can contain personal data or credentials.
+    """
+    one_to_one_relations = {relation.name for relation in User._meta.related_objects if relation.one_to_one}
+    excluded_fields = set(auditlog.get_model_fields(User)["exclude_fields"])
+    assert one_to_one_relations <= excluded_fields, "a new one-to-one relation to User must be excluded"
 
 
 # Operations on other objects
