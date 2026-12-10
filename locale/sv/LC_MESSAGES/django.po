@@ -787,6 +787,14 @@ msgstr ""
 msgid "Device types updated"
 msgstr "Uppdaterade enhetstyper"
 
+# AI translation - needs human review
+msgid "Devices that you do not have permission to view are not listed."
+msgstr "Anordningar som du inte har behörighet att visa finns inte med i listan."
+
+# AI translation - needs human review
+msgid "Devices using this device type"
+msgstr "Anordningar som använder denna anordningstyp"
+
 msgid "Diameter"
 msgstr "Diameter"
 
@@ -1381,6 +1389,10 @@ msgstr "Höjd >= 1.5m"
 # AI translation - needs human review
 msgid "Height is null"
 msgstr "Höjd är tom"
+
+# AI translation - needs human review
+msgid "Hide devices"
+msgstr "Dölj anordningar"
 
 msgid "Home"
 msgstr "Hem"
@@ -2166,6 +2178,10 @@ msgstr "Inga tilläggsskyltar"
 msgid "No date"
 msgstr "Inget datum"
 
+# AI translation - needs human review
+msgid "No devices use this device type."
+msgstr "Inga anordningar använder denna anordningstyp."
+
 msgid "No files selected"
 msgstr "Inga filer valda"
 
@@ -2302,6 +2318,10 @@ msgstr "E-post med enmånadersvarning skickad"
 # AI translation - needs human review
 msgid "One week warning email sent at"
 msgstr "E-post med enveckasvarning skickad"
+
+# AI translation - needs human review
+msgid "Open in list view"
+msgstr "Öppna i listvyn"
 
 msgid "Open out"
 msgstr "Öppnas utåt"
@@ -2989,6 +3009,10 @@ msgstr "Ange relaterade planer"
 #, python-format
 msgid "Set related plans for plan %s"
 msgstr "Ange relaterade planer för planen %s"
+
+# AI translation - needs human review
+msgid "Show devices"
+msgstr "Visa anordningar"
 
 # AI translation - needs human review
 msgid "Sign file"

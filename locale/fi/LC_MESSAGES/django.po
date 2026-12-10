@@ -774,6 +774,14 @@ msgstr ""
 msgid "Device types updated"
 msgstr "Päivitetyt laitetyypit"
 
+# AI translation - needs human review
+msgid "Devices that you do not have permission to view are not listed."
+msgstr "Laitteita, joiden katseluun sinulla ei ole oikeutta, ei näytetä luettelossa."
+
+# AI translation - needs human review
+msgid "Devices using this device type"
+msgstr "Tätä laitetyyppiä käyttävät laitteet"
+
 msgid "Diameter"
 msgstr "Kantavuus / jalustan halkaisija"
 
@@ -1359,6 +1367,10 @@ msgstr "Korkeus >= 1.5m"
 # AI translation - needs human review
 msgid "Height is null"
 msgstr "Korkeus on tyhjä"
+
+# AI translation - needs human review
+msgid "Hide devices"
+msgstr "Piilota laitteet"
 
 msgid "Home"
 msgstr "Etusivu"
@@ -2119,6 +2131,10 @@ msgstr "Ei lisäkilpiä"
 msgid "No date"
 msgstr "Ei päivämäärää"
 
+# AI translation - needs human review
+msgid "No devices use this device type."
+msgstr "Mikään laite ei käytä tätä laitetyyppiä."
+
 msgid "No files selected"
 msgstr "Ei valittuja tiedostoja"
 
@@ -2255,6 +2271,10 @@ msgstr "Kuukauden varoitussähköposti lähetetty"
 # AI translation - needs human review
 msgid "One week warning email sent at"
 msgstr "Viikon varoitussähköposti lähetetty"
+
+# AI translation - needs human review
+msgid "Open in list view"
+msgstr "Avaa luettelonäkymässä"
 
 msgid "Open out"
 msgstr "Avattava yhteys"
@@ -2925,6 +2945,10 @@ msgstr "Aseta liittyvät suunnitelmat"
 #, python-format
 msgid "Set related plans for plan %s"
 msgstr "Aseta liittyviä suunnitelmia suunnitelmalle %s"
+
+# AI translation - needs human review
+msgid "Show devices"
+msgstr "Näytä laitteet"
 
 # AI translation - needs human review
 msgid "Sign file"
