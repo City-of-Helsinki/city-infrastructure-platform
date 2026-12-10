@@ -107,5 +107,7 @@ def register_auditlog_signals() -> None:
             "password",
             "department_name",
         ],
+        # When loaded, logged as their text: the API token itself, and the username in the deactivation status
+        exclude_fields=["auth_token", "deactivation_status"],
     )
     auditlog.register(UserDeactivationStatus)
