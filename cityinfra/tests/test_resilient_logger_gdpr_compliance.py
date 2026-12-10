@@ -5,6 +5,7 @@ import pytest
 from auditlog.context import set_actor
 from auditlog.models import LogEntry
 from auditlog.registry import auditlog
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group, Permission
 from helusers.models import ADGroup
 from resilient_logger.sources.abstract_log_source_entry import AbstractLogSourceEntry
@@ -25,7 +26,7 @@ from users.utils import AUDITLOG_MISSING_VALUE, REDACTED_AUDIT_VALUE
 pytestmark = pytest.mark.usefixtures("settings")
 
 # Written out instead of read from the auditlog registration, so that a field dropped from it fails the tests
-MASKED_USER_FIELDS = ["first_name", "last_name", "email", "username", "additional_information"]
+MASKED_USER_FIELDS = ["first_name", "last_name", "email", "username", "additional_information", "password"]
 
 
 @pytest.fixture
@@ -142,7 +143,7 @@ def test__user_deleted_resilient_logger_does_not_leak_user_pii(django_user_model
 
 @pytest.mark.django_db
 def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: User) -> None:
-    """Checks that a user's masked fields are fully redacted on create, change and delete.
+    """Checks that a user's masked fields, including the password hash, are redacted on create, change and delete.
 
     Args:
         actor (User): The user who creates, changes and deletes the other user.
@@ -154,6 +155,7 @@ def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: Use
         "first_name": "Erkki",
         "last_name": "Salasana",
         "additional_information": "Contact: erkki.salasana@example.com",
+        "password": make_password("correct horse battery staple"),
     }
     after = {
         "username": "erkki_uusi",
@@ -161,6 +163,7 @@ def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: Use
         "first_name": "Erkki-Pekka",
         "last_name": "Uusi-Salasana",
         "additional_information": "Contact: erkki.uusi@example.com",
+        "password": make_password("another correct horse battery"),
     }
     with set_actor(actor):
         user = UserFactory.create(**before)
