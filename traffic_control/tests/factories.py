@@ -1,4 +1,5 @@
 import datetime
+import uuid
 
 import factory.django
 from django.conf import settings
@@ -7,6 +8,7 @@ from django.contrib.auth.models import Group
 from django.contrib.gis.geos import MultiPolygon
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
+from social_django.models import UserSocialAuth
 
 from traffic_control.enums import Lifecycle, OrganizationLevel
 from traffic_control.models import (
@@ -87,6 +89,18 @@ def get_user(username=None, admin=False, bypass_operational_area=False, bypass_r
         bypass_operational_area=bypass_operational_area,
         bypass_responsible_entity=bypass_responsible_entity,
     )
+
+
+class UserSocialAuthFactory(factory.django.DjangoModelFactory):
+    """Creates a social auth association, by default a Tunnistamo one with an empty id_key."""
+
+    class Meta:
+        model = UserSocialAuth
+
+    user = factory.SubFactory(UserFactory)
+    provider = "tunnistamo"
+    uid = factory.LazyFunction(lambda: str(uuid.uuid4()))
+    extra_data = factory.LazyFunction(dict)
 
 
 class OperationalAreaFactory(factory.django.DjangoModelFactory):

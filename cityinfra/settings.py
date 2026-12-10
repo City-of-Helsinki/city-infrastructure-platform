@@ -15,7 +15,7 @@ import sentry_sdk
 from django.conf.global_settings import MIGRATION_MODULES
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.translation import gettext_lazy as _
-from helusers.defaults import SOCIAL_AUTH_PIPELINE  # noqa: F401
+from helusers import defaults as helusers_defaults
 from sentry_sdk.integrations.django import DjangoIntegration
 
 # Set up .env file
@@ -135,6 +135,16 @@ SOCIAL_AUTH_TUNNISTAMO_SECRET = env("SOCIAL_AUTH_TUNNISTAMO_SECRET")
 HELUSERS_ADGROUPS_CLAIM = env("HELUSERS_ADGROUPS_CLAIM")
 
 SOCIAL_AUTH_ID_TOKEN_IN_END_SESSION = False
+# Read by the social_django 0020_backfill_id_keys migration to set id_key on Tunnistamo associations
+# created before social-auth-core 6. Without it, logging in with such an association fails.
+SOCIAL_AUTH_OLD_ID_KEYS = {"tunnistamo": "sub"}
+
+# The helusers default pipeline without helusers.pipeline.fetch_api_tokens, because nothing reads the
+# access token and API token values it stores in the session. Derived from the default so that it follows
+# helusers changes. The default includes helusers.pipeline.store_end_session_url, which the logout views need.
+SOCIAL_AUTH_PIPELINE = tuple(
+    step for step in helusers_defaults.SOCIAL_AUTH_PIPELINE if step != "helusers.pipeline.fetch_api_tokens"
+)
 
 if env("OIDC_ENDPOINT"):
     SOCIAL_AUTH_TUNNISTAMO_OIDC_ENDPOINT = env("OIDC_ENDPOINT")
@@ -262,6 +272,8 @@ LOGGING = {
             "level": "DEBUG" if env("LOGGING_AUTH_DEBUG") else "INFO",
             "propagate": False,
         },
+        # python-social-auth, including the AD/Tunnistamo login errors that cityinfra.middleware logs
+        "social": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
 
@@ -337,6 +349,11 @@ LOGIN_URL = "/admin/login/"
 # authenticates via AD/Tunnistamo, explaining why they can't log in. For this specific
 # case, python-social-auth checks this setting before LOGIN_URL (see social_core.actions.do_complete).
 SOCIAL_AUTH_INACTIVE_USER_URL = "/account-deactivated/"
+# Where SocialAuthExceptionMiddleware redirects when AD/Tunnistamo login raises an error, e.g. a login
+# completed more than 30 minutes after it started, or started before a deploy and completed after it.
+# The admin login page shows the error message. Without this setting, the middleware shows the
+# unstyled social_django error page instead. When DEBUG is on, the middleware lets errors through.
+SOCIAL_AUTH_LOGIN_ERROR_URL = LOGIN_URL
 SOCIAL_AUTH_TUNNISTAMO_AUTH_EXTRA_ARGUMENTS = {"ui_locales": "fi"}
 WAGTAIL_SITE_NAME = _("City Infrastructure Platform")
 
@@ -363,6 +380,9 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "maintenance_mode.middleware.MaintenanceModeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    # Turns AD/Tunnistamo login errors into a redirect to SOCIAL_AUTH_LOGIN_ERROR_URL with an error message,
+    # and logs them. Needs the session and message middleware above it.
+    "cityinfra.middleware.SocialAuthExceptionMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "drf_custom_auth.middleware.DRFCustomAuthMiddleware",
