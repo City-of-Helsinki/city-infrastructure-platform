@@ -1,45 +1,24 @@
-import uuid
 from typing import Any
 
-from logger_extra.extras.resilient_logger import resolve_actor_with_masked_email
+from resilient_logger.utils import get_user_value, parse_uuid
 
 
-def _get_field(target: object, key: str) -> Any:
+def cityinfra_resolve_actor(actor: Any) -> dict[str, Any]:
+    """Build the actor of an audit log entry for resilient-logger, identified by ids only.
+
+    The email is left out: the user's helusers UUID and the city-infrastructure-platform primary key are enough to
+    look the user up. The email key stays, with no value, so that the document keeps its shape.
+
+    Args:
+        actor (Any): The user, a dict describing the actor, or None.
+
+    Returns:
+        dict[str, Any]: The actor's uuid, its version, email (always None) and cityinfra_pk.
     """
-    Functions as either getattr(object, key, None) or dict.get(key, None)
-    """
-    if isinstance(target, dict):
-        return target.get(key, None)
-    return getattr(target, key, None)
-
-
-def _parse_uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
-    """
-    Parses the given value into a UUID instance or returns None if parsing fails.
-    """
-    if value is None:
-        return None
-
-    if isinstance(value, uuid.UUID):
-        return value
-
-    try:
-        return uuid.UUID(value)
-    except (ValueError, TypeError):
-        return None
-
-
-def cityinfra_resolve_actor_with_masked_email(actor) -> dict:
-    """
-    Adds the city-infrastructure-platform primary key to the actor object in the auditlog.
-    """
-    actor_data = resolve_actor_with_masked_email(actor)
-    actor_data["cityinfra_pk"] = None
-
-    raw_cityinfra_pk = _get_field(actor, "pk")
-    parsed_pk = _parse_uuid(raw_cityinfra_pk)
-
-    if parsed_pk:
-        actor_data["cityinfra_pk"] = parsed_pk
-
-    return actor_data
+    actor_uuid = parse_uuid(get_user_value(actor, "uuid"))
+    return {
+        "uuid": str(actor_uuid) if actor_uuid else None,
+        "version": actor_uuid.version if actor_uuid else None,
+        "email": None,
+        "cityinfra_pk": parse_uuid(get_user_value(actor, "pk")),
+    }

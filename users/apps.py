@@ -12,6 +12,7 @@ class UsersConfig(AppConfig):
         import users.signals  # noqa: F401
 
         # Register audit log models after all models are loaded
-        from users.signals import register_auditlog_signals
+        from users.signals import drop_audit_log_actor_email, register_auditlog_signals
 
         register_auditlog_signals()
+        drop_audit_log_actor_email()

@@ -2,6 +2,8 @@
 
 from typing import Optional
 
+from auditlog import get_logentry_model
+from auditlog.models import LogEntry
 from auditlog.registry import auditlog
 from django.contrib.auth.signals import user_logged_in
 from django.db.models.signals import post_save
@@ -90,6 +92,37 @@ def delete_sessions_of_inactive_user(sender: type[User], instance: User, **kwarg
         UserSession.objects.filter(user=instance).delete()
 
 
+def drop_audit_log_actor_email() -> None:
+    """Keeps the actor's email out of the audit log.
+
+    auditlog stores the email of the actor in each log entry. Django asks each field for the value to save
+    with ``Field.pre_save``, after the ``pre_save`` signals, so the email is dropped whenever a log entry is
+    written with ``save()`` or ``bulk_create()``, as auditlog and our code do.
+
+    Writes that name the field explicitly skip ``Field.pre_save``: ``QuerySet.update()``, ``bulk_update()``
+    and raw saves such as ``loaddata``. Only the anonymization test and demo script write an email that way, to
+    recreate entries written before this change; other code must not. If it ever has to, also override
+    ``get_db_prep_save`` of the field, which those writes go through.
+
+    Called from the ready() method of the app config.
+    """
+
+    def save_no_email(log_entry: LogEntry, add: bool) -> None:
+        """Returns the value to save for the actor's email, which is always none.
+
+        Args:
+            log_entry (LogEntry): The log entry being saved.
+            add (bool): Whether the log entry is new.
+
+        Returns:
+            None: The actor's email is never saved.
+        """
+        log_entry.actor_email = None
+        return None
+
+    get_logentry_model().actor_email.field.pre_save = save_no_email
+
+
 def register_auditlog_signals() -> None:
     """Registers the users app models with auditlog.
 
@@ -98,6 +131,16 @@ def register_auditlog_signals() -> None:
     auditlog.register(
         User,
         m2m_fields={"operational_areas", "responsible_entities", "groups", "ad_groups", "user_permissions"},
-        mask_fields={"first_name", "last_name", "email"},
+        mask_fields=[
+            "first_name",
+            "last_name",
+            "email",
+            "username",
+            "additional_information",
+            "password",
+            "department_name",
+        ],
+        # When loaded, logged as their text: the API token itself, and the username in the deactivation status
+        exclude_fields=["auth_token", "deactivation_status"],
     )
     auditlog.register(UserDeactivationStatus)
