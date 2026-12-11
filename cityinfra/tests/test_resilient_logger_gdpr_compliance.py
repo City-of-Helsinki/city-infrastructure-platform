@@ -26,7 +26,15 @@ from users.utils import AUDITLOG_MISSING_VALUE, REDACTED_AUDIT_VALUE
 pytestmark = pytest.mark.usefixtures("settings")
 
 # Written out instead of read from the auditlog registration, so that a field dropped from it fails the tests
-MASKED_USER_FIELDS = ["first_name", "last_name", "email", "username", "additional_information", "password"]
+MASKED_USER_FIELDS = [
+    "first_name",
+    "last_name",
+    "email",
+    "username",
+    "additional_information",
+    "password",
+    "department_name",
+]
 
 
 @pytest.fixture
@@ -155,6 +163,7 @@ def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: Use
         "first_name": "Erkki",
         "last_name": "Salasana",
         "additional_information": "Contact: erkki.salasana@example.com",
+        "department_name": "Kaupunkiympäristön toimiala",
         "password": make_password("correct horse battery staple"),
     }
     after = {
@@ -163,6 +172,7 @@ def test__user_lifecycle_resilient_logger_does_not_leak_masked_fields(actor: Use
         "first_name": "Erkki-Pekka",
         "last_name": "Uusi-Salasana",
         "additional_information": "Contact: erkki.uusi@example.com",
+        "department_name": "Kasvatuksen ja koulutuksen toimiala",
         "password": make_password("another correct horse battery"),
     }
     with set_actor(actor):
