@@ -375,7 +375,7 @@ def test_clear_legacy_sessions_migration_deletes_only_expired_sessions() -> None
     UserSession.objects.filter(session_key=user_session.session_key).update(
         expire_date=timezone.now() - timedelta(minutes=1)
     )
-    migration = importlib.import_module("users.migrations.0015_clear_legacy_django_sessions")
+    migration = importlib.import_module("users.migrations.0016_clear_legacy_django_sessions")
 
     migration.delete_expired_legacy_sessions(apps, None)
 

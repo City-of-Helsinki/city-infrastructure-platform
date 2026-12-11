@@ -28,7 +28,7 @@ def delete_expired_legacy_sessions(apps: Apps, schema_editor: BaseDatabaseSchema
 class Migration(migrations.Migration):
     dependencies = [
         ("sessions", "0001_initial"),
-        ("users", "0014_user_anonymization"),
+        ("users", "0015_user_anonymization"),
     ]
 
     operations = [
