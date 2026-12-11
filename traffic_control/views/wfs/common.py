@@ -1,8 +1,14 @@
-from typing import Optional, Type
+import json
+from datetime import date, datetime, time
+from decimal import Decimal
+from io import BytesIO
+from typing import Any, Iterator, Optional, Type
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib.gis.gdal import AxisOrder
 from django.db import models
+from django.utils.functional import Promise
 from enumfields import Enum
 from gisserver.features import ComplexFeatureField, FeatureField, FeatureType
 from gisserver.geometries import CRS
@@ -117,7 +123,114 @@ DEVICE_TYPE_FIELDS = [
 ]
 
 
+def _json_default(obj: Any) -> str:
+    """Serialize values that the standard library JSON encoder does not support.
+
+    Covers the types orjson serializes natively (dates, times and UUIDs) and the types
+    django-gisserver's own ``_json_default`` handles (``Decimal`` and lazy translation strings).
+
+    Args:
+        obj (Any): The value the JSON encoder could not serialize.
+
+    Returns:
+        str: The value as a JSON string. Dates and times use ISO 8601, like orjson.
+
+    Raises:
+        TypeError: If the value's type is not supported.
+    """
+    if isinstance(obj, (datetime, date, time)):
+        return obj.isoformat()
+    if isinstance(obj, (Decimal, Promise, UUID)):
+        return str(obj)
+    raise TypeError(f"Unable to serialize {obj.__class__.__name__} to JSON")
+
+
+def _json_dumps(obj: Any) -> bytes:
+    """Serialize a value to compact UTF-8 JSON, matching the output of ``orjson.dumps``.
+
+    Used instead of orjson, which has unpatched CVEs (December 2026).
+
+    Args:
+        obj (Any): The value to serialize.
+
+    Returns:
+        bytes: The UTF-8 encoded JSON document.
+    """
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False, default=_json_default).encode("utf-8")
+
+
 class CustomGeoJsonRenderer(GeoJsonRenderer):
+    """GeoJSON renderer that serializes with the standard library ``json`` module instead of orjson.
+
+    orjson 3.11.6 has CVEs without a released fix (December 2026), and the public WFS endpoint
+    would pass user-entered data to ``orjson.dumps``. ``render_stream`` and ``render_feature``
+    mirror django-gisserver 2.4.0's ``GeoJsonRenderer``, with every ``orjson.dumps`` call replaced
+    by ``_json_dumps``. Recheck them against upstream when upgrading django-gisserver, and remove
+    them once a fixed orjson is in use.
+
+    Deliberate deviation: ``render_stream`` tracks the feature separator across all sub-collections.
+    Upstream writes ``",\n"`` before every sub-collection after the first, even an empty one, which
+    produces invalid JSON when a multi-typename request has a type without matching features.
+    """
+
+    def render_stream(self) -> Iterator[bytes]:
+        """Stream the GeoJSON FeatureCollection in chunks.
+
+        Returns:
+            Iterator[bytes]: The response body in chunks of about ``chunk_size`` bytes.
+        """
+        self.output = output = BytesIO()
+
+        # Write the header object without its closing "}", so the features can follow it.
+        output.write(_json_dumps(self.get_header())[:-1])
+        output.write(b',\n  "features": [\n')
+
+        is_first = True
+        for sub_collection in self.collection.results:
+            projection = sub_collection.projection
+            for instance in self.read_features(sub_collection):
+                if not is_first:
+                    output.write(b",\n")
+                is_first = False
+                output.write(self.render_feature(projection, instance))
+
+                if output.tell() > self.chunk_size:
+                    json_chunk = output.getvalue()
+                    output.seek(0)
+                    output.truncate(0)
+                    yield json_chunk
+
+        # Write the footer object without its opening "{", so it continues the header object.
+        output.write(b"\n  ],\n")
+        output.write(_json_dumps(self.get_footer())[1:])
+        output.write(b"\n")
+        yield output.getvalue()
+
+    def render_feature(self, projection: FeatureProjection, instance: models.Model) -> bytes:
+        """Render a single GeoJSON feature.
+
+        Args:
+            projection (FeatureProjection): The feature projection that is being rendered.
+            instance (models.Model): The Django model instance to render.
+
+        Returns:
+            bytes: The feature as a JSON object.
+        """
+        properties = self.get_properties(projection, projection.xsd_root_elements, instance)
+        feature_type = projection.feature_type
+
+        json_geometry_name = b""
+        if feature_type.show_name_field:
+            name = feature_type.get_display_value(instance)
+            json_geometry_name = b'"geometry_name":%b,' % _json_dumps(name)
+
+        return b'    {"type":"Feature","id":%b,%b"geometry":%b,"properties":%b}' % (
+            _json_dumps(f"{feature_type.name}.{instance.pk}"),
+            json_geometry_name,
+            self.render_geometry(projection, instance),
+            _json_dumps(properties),
+        )
+
     def _format_geojson_value(self, value):
         """Add support for formatting Enums"""
         if isinstance(value, Enum):
