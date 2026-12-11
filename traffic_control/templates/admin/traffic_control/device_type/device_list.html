@@ -1,4 +1,4 @@
-{% load i18n static %}
+{% load i18n %}
 
 {% if device_list.rows %}
     <div class="form-row">
@@ -31,19 +31,7 @@
                             </td>
                             <td>{{ row.type }}</td>
                             <td>{{ row.lifecycle }}</td>
-                            <td>
-                                {% if row.is_active %}
-                                    <img src="{% static 'admin/img/icon-yes.svg' %}"
-                                         width="13"
-                                         height="13"
-                                         alt="True" />
-                                {% else %}
-                                    <img src="{% static 'admin/img/icon-no.svg' %}"
-                                         width="13"
-                                         height="13"
-                                         alt="False" />
-                                {% endif %}
-                            </td>
+                            <td>{{ row.is_active }}</td>
                             <td>{{ row.deleted_at|default_if_none:"-" }}</td>
                             <td>{{ row.created_at }}</td>
                         </tr>

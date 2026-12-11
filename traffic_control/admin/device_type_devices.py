@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from django.contrib.admin.utils import display_for_value
 from django.core.paginator import Paginator
 from django.db import models
 from django.http import HttpRequest, HttpResponse
@@ -108,12 +109,13 @@ class DeviceTypeDevicesAdminMixin:
             device_model (type[models.Model]): The model of the device.
 
         Returns:
-            dict[str, Any]: The device's field values with its change page ``url``, its ``type`` and
-                its lifecycle as a label.
+            dict[str, Any]: The device's field values with its change page ``url``, its ``type``, its
+                lifecycle as a label and its active state as the yes or no icon of the admin.
         """
         return {
             **device,
             "url": admin_url(device_model, "change", device["id"]),
             "type": device_model._meta.verbose_name,
             "lifecycle": Lifecycle(device["lifecycle"]).label,
+            "is_active": display_for_value(device["is_active"], "-", boolean=True),
         }
