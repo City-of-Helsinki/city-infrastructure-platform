@@ -14,6 +14,7 @@ from resilient_logger.utils import get_resilient_logger_config
 from resilient_logger.workarounds.utils import safe_object_repr
 from rest_framework.authtoken.models import Token
 
+from cityinfra.logger_extra.resilient_logger import cityinfra_resolve_actor
 from traffic_control.models import AdditionalSignPlan
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
@@ -270,6 +271,34 @@ def test__object_deleted_resilient_logger_does_not_leak_actor_pii(actor, additio
     resilient_log_entry = DjangoAuditLogSourceEntry(auditlog_entry)
     assert user_pii_leaks(actor, resilient_log_entry) == [], "resilient log entry should not store actor PII"
     assert value_referenced(actor.pk, resilient_log_entry), "resilient log entry should reference actor PK"
+
+
+@pytest.mark.django_db
+def test__object_created_resilient_logger_identifies_actor_without_email(
+    actor: User, additional_sign_plan: AdditionalSignPlan
+) -> None:
+    """Checks that the actor of a log entry is identified by ids only, with no part of the actor's email.
+
+    Args:
+        actor (User): The user who created the object.
+        additional_sign_plan (AdditionalSignPlan): The object the actor created.
+    """
+    auditlog_entry = (
+        LogEntry.objects.get_for_object(additional_sign_plan).filter(action=LogEntry.Action.CREATE).latest("id")
+    )
+    actor_data = DjangoAuditLogSourceEntry(auditlog_entry).get_document()["audit_event"]["actor"]
+    expected = {"uuid": str(actor.uuid), "version": actor.uuid.version, "email": None, "cityinfra_pk": actor.pk}
+    assert actor_data == expected, "the actor should be identified by ids only"
+
+
+@pytest.mark.parametrize("actor_data", [None, {"value": "unknown"}], ids=["no_actor", "unknown_actor"])
+def test__actor_resolver_without_a_user(actor_data: dict | None) -> None:
+    """Checks that an entry without a known user gets an actor with no values.
+
+    Args:
+        actor_data (dict | None): What resilient-logger passes for the actor.
+    """
+    assert cityinfra_resolve_actor(actor_data) == {"uuid": None, "version": None, "email": None, "cityinfra_pk": None}
 
 
 # M2M tests
