@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.54.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.53.0...city-infrastructure-platform-v1.54.0) (2026-12-11)
+
+
+### Features
+
+* Anonymize users deactivated for 10 years ([761a76c](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/761a76c080289613e40e71154bf2e26557b7ac19))
+
+
+### Bug Fixes
+
+* Do not let resilient-logger to clear sent auditlog entries ([6a4fde5](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/6a4fde5e1ccb7a297242e27b0f95206e5bfb33f9))
+* Renumber conflicting users migrations ([4213255](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/42132558bb6d06f6bc23b92dca177a06a163c1ea))
+* Serialize WFS GeoJSON output without orjson ([6ef877d](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/6ef877d2b0d47a1a7092216f9e81084775e8af10))
+
 ## [1.53.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.52.0...city-infrastructure-platform-v1.53.0) (2026-12-10)
 
 
