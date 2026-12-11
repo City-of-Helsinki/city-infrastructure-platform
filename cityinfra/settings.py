@@ -238,7 +238,6 @@ RESILIENT_LOGGER_PATCH_DJANGO_AUDITLOG = True
 
 # https://github.com/City-of-Helsinki/django-logger-extra#django-auditlog-extra-context
 LOGGER_EXTRA_AUGMENT_DJANGO_AUDITLOG = True
-LOGGER_EXTRA_MASK_ACTOR_EMAIL = True
 
 # https://docs.djangoproject.com/en/5.2/ref/settings/#std-setting-LOGGING
 # https://docs.djangoproject.com/en/5.2/topics/logging/#configuring-logging
