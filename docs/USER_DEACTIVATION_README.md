@@ -386,7 +386,7 @@ separately, outside this application.
 
 Sessions that were stored in the old `django_session` table before sessions moved to `users.UserSession` (1.52.0)
 can hold the OIDC id token with the user's name and email. Anonymization doesn't look at that table. Nothing uses
-it any more, and migration `users.0015_clear_legacy_django_sessions` deletes its expired rows, as `clearsessions`
+it any more, and migration `users.0016_clear_legacy_django_sessions` deletes its expired rows, as `clearsessions`
 did before. Sessions expire 2 weeks after they were created, so if the migration ran within 2 weeks of the 1.52.0
 deploy, rows that were still valid then stay behind. Remove them later from `manage.py shell`:
 
@@ -523,8 +523,8 @@ if not DEBUG and not DEACTIVATION_ADMIN_EMAILS:
 - `users/templates/admin/users/user/anonymize_confirmation.html` - Confirmation page of the anonymize action
 - `users/templates/admin/users/user/anonymize_confirmation_user.html` - One user on the confirmation page
 - `users/migrations/0011_*.py` - Database migration
-- `users/migrations/0014_user_anonymization.py` - `User.anonymized_at` and the anonymization run log
-- `users/migrations/0015_clear_legacy_django_sessions.py` - Deletes the expired rows of the unused `django_session`
+- `users/migrations/0015_user_anonymization.py` - `User.anonymized_at` and the anonymization run log
+- `users/migrations/0016_clear_legacy_django_sessions.py` - Deletes the expired rows of the unused `django_session`
   table
 
 ### Management Commands

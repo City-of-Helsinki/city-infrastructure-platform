@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('users', '0013_copy_existing_sessions'),
+        ('users', '0014_backfill_tunnistamo_id_key'),
     ]
 
     operations = [
