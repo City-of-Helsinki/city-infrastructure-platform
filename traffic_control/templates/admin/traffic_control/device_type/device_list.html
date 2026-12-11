@@ -1,0 +1,61 @@
+{% load i18n %}
+
+{% if device_list.rows %}
+    <div class="form-row">
+        {% if device_list.changelists %}
+            <p>
+                {% trans "Open in list view" %}:
+                {% for changelist in device_list.changelists %}
+                    <a href="{{ changelist.url }}">{{ changelist.title|capfirst }} ({{ changelist.count }})</a>
+                    {% if not forloop.last %}·{% endif %}
+                {% endfor %}
+            </p>
+        {% endif %}
+        <div class="results">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">{% trans "UUID" %}</th>
+                        <th scope="col">{% trans "Type" %}</th>
+                        <th scope="col">{% trans "Lifecycle" %}</th>
+                        <th scope="col">{% trans "Active" %}</th>
+                        <th scope="col">{% trans "Deleted at" %}</th>
+                        <th scope="col">{% trans "Created at" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in device_list.rows %}
+                        <tr class="{% cycle 'row1' 'row2' %}">
+                            <td>
+                                <a href="{{ row.url }}">{{ row.id }}</a>
+                            </td>
+                            <td>{{ row.type }}</td>
+                            <td>{{ row.lifecycle }}</td>
+                            <td>{{ row.is_active }}</td>
+                            <td>{{ row.deleted_at|default_if_none:"-" }}</td>
+                            <td>{{ row.created_at }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if device_list.page.has_other_pages %}
+            <p class="paginator">
+                {% for number in device_list.page_range %}
+                    {% if number == device_list.page.number %}
+                        <span class="this-page">{{ number }}</span>
+                    {% elif number == device_list.page.paginator.ELLIPSIS %}
+                        {{ number }}
+                    {% else %}
+                        <a href="{% querystring devices=number %}#devices">{{ number }}</a>
+                    {% endif %}
+                {% endfor %}
+            </p>
+        {% endif %}
+    </div>
+{% elif not device_list.has_hidden_models %}
+    <p class="form-row">{% trans "No devices use this device type." %}</p>
+{% endif %}
+{% if device_list.has_hidden_models %}
+    <p class="form-row">{% trans "Devices that you do not have permission to view are not listed." %}</p>
+{% endif %}

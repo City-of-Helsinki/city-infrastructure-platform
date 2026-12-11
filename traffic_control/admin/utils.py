@@ -1,5 +1,44 @@
+from typing import Any
+
+from django.contrib.admin import AdminSite
+from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.admin.utils import unquote
-from django.http import HttpResponseRedirect
+from django.db import models
+from django.http import HttpRequest, HttpResponseRedirect
+from django.urls import reverse
+
+
+def admin_url(model: type[models.Model], view: str, *args: Any, query: dict[str, Any] | None = None) -> str:
+    """Builds an admin URL of a model.
+
+    Args:
+        model (type[models.Model]): The model class.
+        view (str): The admin view name suffix, e.g. ``change`` or ``changelist``.
+        *args (Any): The URL arguments, e.g. the object id.
+        query (dict[str, Any] | None): The query parameters, e.g. the filters of a changelist.
+
+    Returns:
+        str: The admin URL.
+    """
+    return reverse(f"admin:{model._meta.app_label}_{model._meta.model_name}_{view}", args=args, query=query)
+
+
+def can_view_in_admin(admin_site: AdminSite, request: HttpRequest, model: type[models.Model]) -> bool:
+    """Checks whether the user may view a model through its admin on the given admin site.
+
+    Args:
+        admin_site (AdminSite): The admin site where the model's admin is looked up.
+        request (HttpRequest): The current request.
+        model (type[models.Model]): The model.
+
+    Returns:
+        bool: True if the model is registered on the site and the user may view it.
+    """
+    try:
+        model_admin = admin_site.get_model_admin(model)
+    except NotRegistered:
+        return False
+    return model_admin.has_view_permission(request)
 
 
 class ResponsibleEntityPermissionAdminMixin:

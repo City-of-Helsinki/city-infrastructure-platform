@@ -1,0 +1,28 @@
+{% extends "admin/import_export/change_form.html" %}
+{% comment %}
+    Shared by the traffic control and city furniture device type admins. Only the former uses import-export,
+    but its change form is the plain admin one plus an Export button that is shown only when export is enabled.
+{% endcomment %}
+{% load i18n %}
+
+{% block after_field_sets %}
+    {{ block.super }}
+    {% if original %}
+        <fieldset class="module aligned"
+                  id="devices">
+            <h2>{% trans "Devices using this device type" %}</h2>
+            <div class="form-row">
+                {% if device_list %}
+                    <a class="button"
+                       href="{% querystring devices=None %}#devices">{% trans "Hide devices" %}</a>
+                {% else %}
+                    <a class="button"
+                       href="{% querystring devices=1 %}#devices">{% trans "Show devices" %}</a>
+                {% endif %}
+            </div>
+            {% if device_list %}
+                {% include "admin/traffic_control/device_type/device_list.html" %}
+            {% endif %}
+        </fieldset>
+    {% endif %}
+{% endblock after_field_sets %}

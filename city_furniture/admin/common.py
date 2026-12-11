@@ -8,6 +8,7 @@ from city_furniture.models.common import (
     CityFurnitureTarget,
 )
 from traffic_control.admin.audit_log import AuditLogHistoryAdmin
+from traffic_control.admin.device_type_devices import DeviceTypeDevicesAdminMixin
 from traffic_control.mixins import (
     EnumChoiceValueDisplayAdminMixin,
     PreviewIconFileRelationMixin,
@@ -19,6 +20,7 @@ __all__ = ("CityFurnitureDeviceTypeAdmin",)
 
 @admin.register(CityFurnitureDeviceType)
 class CityFurnitureDeviceTypeAdmin(
+    DeviceTypeDevicesAdminMixin,
     EnumChoiceValueDisplayAdminMixin,
     AuditLogHistoryAdmin,
     PreviewIconFileRelationMixin,

@@ -27,6 +27,7 @@ from traffic_control.admin.common import (
     TrafficControlOperationInlineBase,
     TrafficSignTypeCodeFilter,
 )
+from traffic_control.admin.device_type_devices import DeviceTypeDevicesAdminMixin
 from traffic_control.admin.utils import (
     AdminFieldInitialValuesMixin,
     DeviceComparisonAdminMixin,
@@ -171,6 +172,7 @@ class TrafficControlDeviceTypeTagAdmin(AuditLogHistoryAdmin):
 
 @admin.register(TrafficControlDeviceType)
 class TrafficControlDeviceTypeAdmin(
+    DeviceTypeDevicesAdminMixin,
     EnumChoiceValueDisplayAdminMixin,
     AuditLogHistoryAdmin,
     CustomImportExportActionModelAdmin,
