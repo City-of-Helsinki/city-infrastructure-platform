@@ -229,7 +229,7 @@ RESILIENT_LOGGER = {
     "batch_limit": 5000,
     "chunk_size": 500,
     "submit_unsent_entries": True,
-    "clear_sent_entries": True,
+    "clear_sent_entries": False,
     "actor_resolver": "cityinfra.logger_extra.resilient_logger.cityinfra_resolve_actor_with_masked_email",
 }
 RESILIENT_LOGGER_PATCH_DJANGO_AUDITLOG = True
