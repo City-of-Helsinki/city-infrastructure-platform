@@ -1,3 +1,4 @@
+from http import HTTPStatus
 from pprint import pprint
 from typing import Any
 
@@ -5,11 +6,15 @@ import pytest
 from auditlog.context import set_actor
 from auditlog.models import LogEntry
 from django.contrib.auth.models import Group, Permission
+from django.test import Client
+from django.urls import reverse
 from helusers.models import ADGroup
 from resilient_logger.workarounds.utils import safe_object_repr
 
 from traffic_control.models import TrafficSignReal
 from traffic_control.tests.factories import (
+    get_api_client,
+    get_user,
     OperationalAreaFactory,
     ResponsibleEntityFactory,
     TrafficSignRealFactory,
@@ -160,6 +165,77 @@ def test__object_deleted_does_not_leak_actor_pii(actor, traffic_sign_real):
     assert logentries.count() == 1
     assert user_pii_leaks(actor, logentries[0]) == [], "log entry should not store actor PII"
     assert value_referenced(actor.pk, logentries[0]), "log entry should reference actor PK"
+
+
+# Actor email
+# auditlog would store the actor's email next to the actor, see users.signals.drop_audit_log_actor_email
+
+
+@pytest.mark.django_db
+def test__set_actor_auditlog_does_not_store_actor_email(actor: User, traffic_sign_real: TrafficSignReal) -> None:
+    """Checks that a log entry written within set_actor, as in management commands, references the actor by id only.
+
+    Args:
+        actor (User): The user who created the traffic sign.
+        traffic_sign_real (TrafficSignReal): The traffic sign created within set_actor.
+    """
+    logentry = LogEntry.objects.get_for_object(traffic_sign_real).get(action=LogEntry.Action.CREATE)
+    assert logentry.actor == actor, "log entry should reference the actor"
+    assert logentry.actor_email is None, "log entry should not store the actor's email"
+
+
+@pytest.mark.django_db
+def test__auditlog_does_not_store_given_actor_email(actor: User, traffic_sign_real: TrafficSignReal) -> None:
+    """Checks that an actor email set on a log entry is not stored, whoever sets it.
+
+    Args:
+        actor (User): The user whose email is set on the log entry.
+        traffic_sign_real (TrafficSignReal): The traffic sign whose log entry is changed.
+    """
+    logentry = LogEntry.objects.get_for_object(traffic_sign_real).get(action=LogEntry.Action.CREATE)
+    logentry.actor_email = actor.email
+    logentry.save()
+
+    logentry.refresh_from_db()
+    assert logentry.actor_email is None, "log entry should not store the actor's email"
+
+
+@pytest.mark.django_db
+def test__admin_auditlog_does_not_store_actor_email(client: Client, traffic_sign_real: TrafficSignReal) -> None:
+    """Checks that a log entry written in the admin, where AuditlogMiddleware sets the actor, references it by id only.
+
+    Args:
+        client (Client): The Django test client.
+        traffic_sign_real (TrafficSignReal): The traffic sign deleted in the admin.
+    """
+    admin = get_user(admin=True)
+    client.force_login(admin)
+    response = client.post(
+        reverse("admin:traffic_control_trafficsignreal_delete", args=[traffic_sign_real.pk]), data={"post": "yes"}
+    )
+
+    assert response.status_code == HTTPStatus.FOUND
+    logentry = LogEntry.objects.get_for_object(traffic_sign_real).latest("id")
+    assert logentry.actor == admin, "log entry should reference the actor"
+    assert logentry.actor_email is None, "log entry should not store the actor's email"
+
+
+@pytest.mark.django_db
+def test__api_auditlog_does_not_store_actor_email(traffic_sign_real: TrafficSignReal) -> None:
+    """Checks that a log entry written through the API, where the view sets the actor, references it by id only.
+
+    Args:
+        traffic_sign_real (TrafficSignReal): The traffic sign deleted through the API.
+    """
+    admin = get_user(admin=True)
+    response = get_api_client(admin, use_token_auth=True).delete(
+        reverse("v1:trafficsignreal-detail", kwargs={"pk": traffic_sign_real.pk})
+    )
+
+    assert response.status_code == HTTPStatus.NO_CONTENT
+    logentry = LogEntry.objects.get_for_object(traffic_sign_real).latest("id")
+    assert logentry.actor == admin, "log entry should reference the actor"
+    assert logentry.actor_email is None, "log entry should not store the actor's email"
 
 
 # M2M tests

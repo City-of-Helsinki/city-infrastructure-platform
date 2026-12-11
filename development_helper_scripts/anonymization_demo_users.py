@@ -246,18 +246,19 @@ def _add_log_entries(user: User) -> None:
         user (User): The demo user.
     """
     group = Group.objects.get(name=DEMO_GROUP_NAME)
-    LogEntry.objects.create(
+    entry = LogEntry.objects.create(
         content_type=ContentType.objects.get_for_model(Group),
         object_pk=str(group.pk),
         object_repr=group.name,
         action=LogEntry.Action.UPDATE,
         changes={"name": ["editors", group.name]},
         actor=user,
-        actor_email=user.email,
         remote_addr=DEMO_IP_ADDRESS,
         remote_port=54321,
         additional_data={"demo": TAG},
     )
+    # Entries written before the actor email was dropped still hold it, see users.signals.drop_audit_log_actor_email
+    LogEntry.objects.filter(pk=entry.pk).update(actor_email=user.email)
     AdminLogEntry.objects.create(
         user=user,
         content_type=ContentType.objects.get_for_model(Group),

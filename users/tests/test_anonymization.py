@@ -222,11 +222,12 @@ def test_anonymize_user_scrubs_audit_logs(make_deactivated_user: Callable[..., U
         object_repr="Some group",
         action=LogEntry.Action.UPDATE,
         actor=user,
-        actor_email=user.email,
         remote_addr="192.0.2.1",
         remote_port=443,
         changes={},
     )
+    # Entries written before the actor email was dropped still hold it, see users.signals.drop_audit_log_actor_email
+    LogEntry.objects.filter(pk=action_entry.pk).update(actor_email=user.email)
     own_admin_entry = AdminLogEntry.objects.create(
         user=user, content_type=group_type, object_id="1", object_repr="Some group", action_flag=ADDITION
     )
