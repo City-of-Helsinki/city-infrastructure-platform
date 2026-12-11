@@ -353,6 +353,66 @@ pytest --reuse-db
 pytest --create-db
 ```
 
+## Working on several branches at once (git worktrees)
+
+`development_helper_scripts/` has scripts that create a [git worktree](https://git-scm.com/docs/git-worktree)
+for a ticket, e.g. for a parallel Claude Code session, each with its own database:
+
+- `new-worktree.sh` fetches from origin (`--no-fetch` skips it), creates the folder `../cip-LIIK-<n>` with a
+  new branch (or `--review <branch>` for an existing one), copies `CLAUDE.md`, `.claude/`, `.env` and
+  `cityinfra/local_settings.py`, points `.env` at the database `cip-liik-<n>` and creates the virtualenv
+  (`uv sync --frozen`) on the same Python interpreter as the main folder's `.venv`. `--create-db` creates the
+  database empty, `--copy-db` copies the main database. A new ticket branch that already exists locally or on
+  origin is refused; use `--review`.
+- `remove-worktree.sh` removes a worktree only when nothing would be lost, and with `--drop-db` also drops its
+  database (never the main folder's). The worktree's `var/`, `map-view/build/` and other throwaway files go
+  with it, but other gitignored files such as `agent_docs/` block the removal, as do copied-in files changed
+  since they were copied. `--list` shows all worktrees and whether they are safe to remove.
+- `worktree-db.sh` creates, copies, migrates, drops or shows the database of an existing worktree.
+
+```bash
+development_helper_scripts/new-worktree.sh 1068 helusers_update --create-db
+development_helper_scripts/remove-worktree.sh 1068 --drop-db --delete-branch
+```
+
+Requirements:
+
+- bash, git 2.31 or newer, uv, and the PostgreSQL client `psql` (also when the database runs in Docker);
+  on macOS, version 13 or newer (for `realpath`).
+- The main folder's `.env` has at most one plain `DATABASE_URL=postgis://user:password@host:port/name` line
+  (no quotes, `export`, query string or comment); `new-worktree.sh` stops before creating anything
+  otherwise. Without the line, the worktree gets `DATABASE_URL=postgis:///cip-liik-<n>`.
+- No `etc/` folder next to the main folder: `cityinfra/settings.py` would then read `../etc/env` instead of
+  each folder's `.env`, so the scripts refuse that layout.
+
+To run the scripts without their path, add these functions to `~/.bashrc` (on macOS, `~/.bash_profile` must
+source it) or `~/.zshrc`, with the path to your main folder's copy of the scripts (not a worktree's, which
+goes away with the worktree), then open a new terminal. Like the scripts, they work in the main folder or any
+of its worktrees. A script can't change your shell's folder, so `new-worktree` gets the new folder from the
+script and `cd`s into it:
+
+```bash
+# remove-worktree: safely remove a git worktree made by new-worktree
+remove-worktree() {
+    ~/dev/city-infrastructure-platform/development_helper_scripts/remove-worktree.sh "$@"
+}
+
+# new-worktree: create a git worktree for a ticket and cd into it
+new-worktree() {
+    local cd_file rc
+    cd_file="$(mktemp)"
+    NEW_WORKTREE_CD_FILE="$cd_file" ~/dev/city-infrastructure-platform/development_helper_scripts/new-worktree.sh "$@"
+    rc=$?
+    [[ -s "$cd_file" ]] && cd "$(cat "$cd_file")" && echo "Now in $PWD"
+    rm -f "$cd_file"
+    return $rc
+}
+```
+
+Then use `new-worktree 1068 helusers_update` and `remove-worktree 1068` instead of the script paths.
+`new-worktree` also `cd`s into the folder when the setup after creating the worktree failed, so you can fix it
+there. See each script's `--help` for all options.
+
 ## Translations (fi)
 
 ```
