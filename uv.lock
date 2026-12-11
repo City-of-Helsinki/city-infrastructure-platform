@@ -219,7 +219,7 @@ wheels = [
 
 [[package]]
 name = "city-infrastructure-platform"
-version = "1.53.0"
+version = "1.54.0"
 source = { virtual = "." }
 default-groups = "all"
 dependencies = [
