@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.55.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.54.0...city-infrastructure-platform-v1.55.0) (2026-12-14)
+
+
+### Features
+
+* List devices using a device type on its admin change page ([7312530](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/73125300416a75f1a36ce53cf335020d92d7d760))
+
+
+### Bug Fixes
+
+* Leave the actor's email out of audit log documents ([143ae0f](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/143ae0fdcbaccc0e88e4b6d5d171b2494e615a5e))
+* Update django to 5.2.20 ([d598f3f](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/d598f3fea2a9bd45d5501168a788794a017b80e1))
+* **users:** Fully redact masked User fields in the audit log ([0c9ffad](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/0c9ffad606631126525bdd2af9405060a1158b1f))
+* **users:** Keep API tokens and usernames out of user delete entries ([42ff42d](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/42ff42daf9ceeadda6866579fee976673f5a4af3))
+* **users:** Keep password hashes out of the audit log ([211a4bd](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/211a4bd3ba3ce2ecd48b9e88c6f773fc11614289))
+* **users:** Keep the actor's email out of the audit log ([d69edd6](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/d69edd65cb9ab82e0dfcb8c76ce15f0726b33944))
+* **users:** Mask the department in the audit log ([bb82168](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/bb8216868fab7d209faff7a2a9270f4b769f69ff))
+* **users:** Mask username and additional information in the audit log ([718fff3](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/718fff35c1a89fb86fb5ae9538464857b80cd661))
+
 ## [1.54.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.53.0...city-infrastructure-platform-v1.54.0) (2026-12-11)
 
 
