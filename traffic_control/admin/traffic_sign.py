@@ -7,6 +7,7 @@ from django.contrib.admin import (
 from django.contrib.gis import admin
 from django.db import models
 from django.db.models import Count, Exists, OuterRef, QuerySet
+from django.http import HttpRequest
 from django.urls import path
 from django.utils.translation import gettext_lazy as _
 from guardian.admin import GuardedModelAdmin
@@ -212,6 +213,25 @@ class TrafficControlDeviceTypeAdmin(
 
     def get_queryset(self, request) -> QuerySet:
         return super().get_queryset(request).prefetch_related("tags")
+
+    def lookup_allowed(self, lookup: str, value: str, request: HttpRequest | None = None) -> bool:
+        """Allow the tag filter's many-to-many lookup.
+
+        Django only trusts the parameter names of ``SimpleListFilter`` subclasses in ``list_filter``.
+        ``DeviceTypeTagFilter`` is a plain ``ListFilter`` so it can read repeated values, so its
+        parameter has to be allowed here.
+
+        Args:
+            lookup (str): The query string lookup being checked.
+            value (str): The lookup value.
+            request (HttpRequest | None): The current admin request.
+
+        Returns:
+            bool: True if filtering by the lookup is allowed.
+        """
+        if lookup == DeviceTypeTagFilter.parameter_name:
+            return True
+        return super().lookup_allowed(lookup, value, request)
 
     @admin.display(description=_("Tags"))
     def tag_list(self, obj: TrafficControlDeviceType) -> str:
