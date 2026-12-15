@@ -262,6 +262,17 @@ class TrafficControlDeviceTypeFilterSet(FilterSet):
         return queryset
 
 
+class TrafficControlDeviceTypeTagFilterSet(FilterSet):
+    """Filters for the read-only device type tag API."""
+
+    name = CharFilter(label=_("Name"), lookup_expr="iexact")
+    name_contains = CharFilter(label=_("Name contains"), field_name="name", lookup_expr="icontains")
+
+    class Meta:
+        model = TrafficControlDeviceTypeTag
+        fields = ["id"]
+
+
 class TrafficSignPlanFilterSet(PlanReplacementFilterSet):
     operational_area = OperationalAreaFilter()
 

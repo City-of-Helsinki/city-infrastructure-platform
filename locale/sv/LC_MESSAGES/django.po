@@ -2177,6 +2177,10 @@ msgstr "Namn (en)"
 msgid "Name (fi)"
 msgstr "Namn (fi)"
 
+# AI translation - needs human review
+msgid "Name contains"
+msgstr "Namnet innehåller"
+
 msgid "Name of feature type"
 msgstr "Objekttypens namn"
 

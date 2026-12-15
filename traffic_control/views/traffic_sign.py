@@ -5,10 +5,11 @@ from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from traffic_control.filters import (
     TrafficControlDeviceTypeFilterSet,
+    TrafficControlDeviceTypeTagFilterSet,
     TrafficSignPlanFilterSet,
     TrafficSignRealFilterSet,
     TrafficSignRealOperationFilterSet,
@@ -16,6 +17,7 @@ from traffic_control.filters import (
 from traffic_control.mixins import AuditLoggingMixin, ReplaceableModelMixin
 from traffic_control.models import (
     TrafficControlDeviceType,
+    TrafficControlDeviceTypeTag,
     TrafficSignPlanFile,
     TrafficSignReal,
     TrafficSignRealFile,
@@ -29,7 +31,10 @@ from traffic_control.schema import (
     location_search_parameter,
     MultiFileUploadSchema,
 )
-from traffic_control.serializers.common import TrafficControlDeviceTypeSerializer
+from traffic_control.serializers.common import (
+    TrafficControlDeviceTypeSerializer,
+    TrafficControlDeviceTypeTagSerializer,
+)
 from traffic_control.serializers.traffic_sign import (
     TrafficSignPlanFileSerializer,
     TrafficSignPlanGeoJSONInputSerializer,
@@ -54,6 +59,7 @@ from traffic_control.views._common import (
 )
 
 __all__ = (
+    "TrafficControlDeviceTypeTagViewSet",
     "TrafficControlDeviceTypeViewSet",
     "TrafficSignPlanViewSet",
     "TrafficSignRealViewSet",
@@ -76,6 +82,22 @@ class TrafficControlDeviceTypeViewSet(ModelViewSet, AuditLoggingMixin):
     serializer_class = TrafficControlDeviceTypeSerializer
     queryset = TrafficControlDeviceType.objects.select_related("icon_file").prefetch_related("tags")
     filterset_class = TrafficControlDeviceTypeFilterSet
+
+
+@extend_schema_view(
+    list=extend_schema(summary="Retrieve all Traffic Control Device Type Tags"),
+    retrieve=extend_schema(summary="Retrieve single Traffic Control Device Type Tag"),
+)
+class TrafficControlDeviceTypeTagViewSet(ReadOnlyModelViewSet):
+    """Read-only API for device type tags, so clients can find tag ids for device type filtering."""
+
+    filter_backends = [DjangoFilterBackend, OrderingFilter]
+    ordering_fields = "__all__"
+    ordering = ["name"]
+    permission_classes = [IsAdminUserOrReadOnly]
+    serializer_class = TrafficControlDeviceTypeTagSerializer
+    queryset = TrafficControlDeviceTypeTag.objects.all()
+    filterset_class = TrafficControlDeviceTypeTagFilterSet
 
 
 @extend_schema_view(

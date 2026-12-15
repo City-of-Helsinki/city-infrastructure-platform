@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.test import RequestFactory
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.response import Response
 
 from traffic_control.admin.admin_filters import DeviceTypeTagFilter
 from traffic_control.admin.traffic_sign import (
@@ -565,6 +566,134 @@ def test__device_type_api__invalid_tags_match_is_rejected(tagged_device_types):
     response = api_client.get(f"{url}?tags={tag_a.id}&tags_match=sometimes")
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+def _get_names(response: Response) -> list[str]:
+    """Collect tag names from a tag list response, keeping the response order.
+
+    Args:
+        response (Response): The API response to read results from.
+
+    Returns:
+        list[str]: Tag names in the order the API returned them.
+    """
+    return [result["name"] for result in response.data["results"]]
+
+
+@pytest.mark.django_db
+def test__device_type_tag_api__list_is_ordered_by_name() -> None:
+    """Tag list returns every tag ordered by name with id, name and description."""
+    beta = TrafficControlDeviceTypeTagFactory(name="Beta", description="Second")
+    alpha = TrafficControlDeviceTypeTagFactory(name="Alpha", description="First")
+
+    response = get_api_client().get(reverse("v1:trafficcontroldevicetypetag-list"))
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["results"] == [
+        {"id": str(alpha.id), "name": "Alpha", "description": "First"},
+        {"id": str(beta.id), "name": "Beta", "description": "Second"},
+    ]
+
+
+@pytest.mark.django_db
+def test__device_type_tag_api__retrieve() -> None:
+    """Anyone can retrieve a single tag by its id."""
+    tag = TrafficControlDeviceTypeTagFactory(name="Temporary", description="Temporary devices")
+
+    response = get_api_client().get(reverse("v1:trafficcontroldevicetypetag-detail", kwargs={"pk": tag.pk}))
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data == {"id": str(tag.id), "name": "Temporary", "description": "Temporary devices"}
+
+
+@pytest.mark.django_db
+def test__device_type_tag_api__ordering_by_name_descending() -> None:
+    """Tag list can be sorted by name in descending order."""
+    for name in ("Alpha", "Beta"):
+        TrafficControlDeviceTypeTagFactory(name=name)
+
+    response = get_api_client().get(reverse("v1:trafficcontroldevicetypetag-list"), {"ordering": "-name"})
+
+    assert response.status_code == status.HTTP_200_OK
+    assert _get_names(response) == ["Beta", "Alpha"]
+
+
+@pytest.mark.django_db
+def test__device_type_tag_api__ordering_by_description() -> None:
+    """Tag list can be sorted by a field other than name, here description."""
+    TrafficControlDeviceTypeTagFactory(name="Alpha", description="Second")
+    TrafficControlDeviceTypeTagFactory(name="Beta", description="First")
+
+    response = get_api_client().get(reverse("v1:trafficcontroldevicetypetag-list"), {"ordering": "description"})
+
+    assert response.status_code == status.HTTP_200_OK
+    assert _get_names(response) == ["Beta", "Alpha"]
+
+
+@pytest.mark.django_db
+def test__device_type_tag_api__filter_by_id() -> None:
+    """Tag list can be filtered by tag id."""
+    expected = TrafficControlDeviceTypeTagFactory(name="Alpha")
+    TrafficControlDeviceTypeTagFactory(name="Beta")
+
+    response = get_api_client().get(reverse("v1:trafficcontroldevicetypetag-list"), {"id": str(expected.id)})
+
+    assert response.status_code == status.HTTP_200_OK
+    assert [result["id"] for result in response.data["results"]] == [str(expected.id)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("filter_field", "filter_value", "expected_names"),
+    (
+        ("name", "alpha", ["Alpha"]),
+        ("name", "alp", []),
+        ("name_contains", "ALP", ["Alpha", "Alpine"]),
+    ),
+)
+def test__device_type_tag_api__filter_by_name(filter_field: str, filter_value: str, expected_names: list[str]) -> None:
+    """Tag list can be filtered by exact name and by part of the name, ignoring case."""
+    for name in ("Alpha", "Alpine", "Beta"):
+        TrafficControlDeviceTypeTagFactory(name=name)
+
+    response = get_api_client().get(reverse("v1:trafficcontroldevicetypetag-list"), {filter_field: filter_value})
+
+    assert response.status_code == status.HTTP_200_OK
+    assert _get_names(response) == expected_names
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("method", ("post", "put", "patch", "delete"))
+def test__device_type_tag_api__is_read_only(method: str) -> None:
+    """Tags cannot be changed through the API, not even by an admin."""
+    tag = TrafficControlDeviceTypeTagFactory(name="Temporary")
+    api_client = get_api_client(user=get_user(admin=True))
+    url = (
+        reverse("v1:trafficcontroldevicetypetag-list")
+        if method == "post"
+        else reverse("v1:trafficcontroldevicetypetag-detail", kwargs={"pk": tag.pk})
+    )
+
+    response = getattr(api_client, method)(url, data={"name": "Changed"}, format="json")
+
+    assert response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+    assert list(TrafficControlDeviceTypeTag.objects.values_list("name", flat=True)) == ["Temporary"]
+
+
+@pytest.mark.django_db
+def test__device_type_tag_api__listed_id_filters_device_types() -> None:
+    """A tag id taken from the tag list filters the device type list."""
+    tag = TrafficControlDeviceTypeTagFactory(name="Temporary")
+    expected = TrafficControlDeviceTypeFactory(code="DT-1", tags=[tag])
+    TrafficControlDeviceTypeFactory(code="DT-2")
+    api_client = get_api_client()
+    tag_list = api_client.get(reverse("v1:trafficcontroldevicetypetag-list"), {"name": "Temporary"})
+    tag_id = tag_list.data["results"][0]["id"]
+
+    response = api_client.get(reverse("v1:trafficcontroldevicetype-list"), {"tags": tag_id})
+
+    assert response.status_code == status.HTTP_200_OK
+    assert [result["id"] for result in response.data["results"]] == [str(expected.id)]
 
 
 @pytest.mark.django_db
