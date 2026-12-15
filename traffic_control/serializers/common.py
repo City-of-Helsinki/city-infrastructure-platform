@@ -490,6 +490,8 @@ class TrafficControlDeviceTypeTagSerializer(serializers.ModelSerializer):
     class Meta:
         model = TrafficControlDeviceTypeTag
         fields = ("id", "name", "description")
+        # Tags are managed in the admin only, the API exposes them read-only.
+        read_only_fields = fields
 
 
 class TrafficControlDeviceTypeSerializer(

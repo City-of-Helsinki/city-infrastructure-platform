@@ -2135,6 +2135,10 @@ msgstr "Nimi (en)"
 msgid "Name (fi)"
 msgstr "Nimi (fi)"
 
+# AI translation - needs human review
+msgid "Name contains"
+msgstr "Nimi sisältää"
+
 msgid "Name of feature type"
 msgstr "Kohdetyypin nimi"
 

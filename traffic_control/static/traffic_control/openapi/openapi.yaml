@@ -11114,6 +11114,89 @@ paths:
       responses:
         '204':
           description: No response body
+  /v1/traffic-control-device-type-tags/:
+    get:
+      operationId: traffic_control_device_type_tags_list
+      description: Read-only API for device type tags, so clients can find tag ids
+        for device type filtering.
+      summary: Retrieve all Traffic Control Device Type Tags
+      parameters:
+      - in: query
+        name: id
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page. Maximum number of results
+          is 10000.
+        schema:
+          type: integer
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: Name
+      - in: query
+        name: name_contains
+        schema:
+          type: string
+        description: Name contains
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      tags:
+      - traffic-control-device-type-tags
+      security:
+      - jwtAuth: []
+      - tokenAuth: []
+      - basicAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTrafficControlDeviceTypeTagList'
+          description: ''
+  /v1/traffic-control-device-type-tags/{id}/:
+    get:
+      operationId: traffic_control_device_type_tags_retrieve
+      description: Read-only API for device type tags, so clients can find tag ids
+        for device type filtering.
+      summary: Retrieve single Traffic Control Device Type Tag
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Traffic Control Device Type Tag.
+        required: true
+      tags:
+      - traffic-control-device-type-tags
+      security:
+      - jwtAuth: []
+      - tokenAuth: []
+      - basicAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrafficControlDeviceTypeTag'
+          description: ''
   /v1/traffic-control-device-types/:
     get:
       operationId: traffic_control_device_types_list
@@ -21922,6 +22005,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TrafficControlDeviceType'
+    PaginatedTrafficControlDeviceTypeTagList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrafficControlDeviceTypeTag'
     PaginatedTrafficLightPlanOutputList:
       type: object
       required:
@@ -30316,26 +30422,14 @@ components:
           readOnly: true
         name:
           type: string
+          readOnly: true
           description: Name of the tag.
-          maxLength: 64
         description:
           type: string
-          maxLength: 254
+          readOnly: true
       required:
+      - description
       - id
-      - name
-    TrafficControlDeviceTypeTagRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          description: Name of the tag.
-          maxLength: 64
-        description:
-          type: string
-          maxLength: 254
-      required:
       - name
     TrafficLightPlanFile:
       type: object
