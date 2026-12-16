@@ -11,6 +11,10 @@ again. When it still picked a real with high confidence, the picked real was com
 
 ## 1. Plans linked to a real of a different sign
 
+`find_suspicious_plan_real_links` lists all such links (120 on this data), see
+[LIIK-734-plan-real-matching.md](LIIK-734-plan-real-matching.md#suspicious-existing-links). The cases below are the
+ones found first, with the real of the plan's sign that the command also suggests.
+
 The plan is linked to a real whose device type is not the plan's sign, not even through the `code` ↔ `legacy_code`
 links. A real of the plan's own sign stands on the same mount, at the same spot (0.00 m from the linked real). The
 link probably should point at that real instead.
@@ -98,9 +102,12 @@ therefore not be used to match plans with reals.
   have no mount type.
 - **Mount types differ between plans and reals.** Some mount plans are `POLE` while their likely real is `OTHER`,
   `WALL` or `POST`. Whether these are the same is for the people working with the data to judge.
-- **Traffic sign links and mount links disagree.** In 141 of 3,181 existing traffic sign links where both mounts are
-  linked, the sign real's mount is linked to a different mount plan than the sign plan's mount. These were not
-  examined further.
+- **The same mount planned twice.** In 141 of 3,181 existing traffic sign links where both mounts are linked, the
+  sign real's mount is linked to a different mount plan than the sign plan's mount. In 128 of them (116 pairs of
+  mount plans), the two mount plans are under 1 m apart, mostly of the same mount type and from the same Liisu
+  import: the same mount planned twice, the sign plan on one copy and the mount real linked to the other. The sign
+  links themselves look right; the signs are under 2 m from their plans. The remaining 13 are listed by
+  `find_suspicious_plan_real_links`, see below.
 
 ## 7. Signpost data
 
