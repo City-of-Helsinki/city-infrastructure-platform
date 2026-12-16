@@ -1,9 +1,7 @@
-import csv
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from django.contrib.gis.geos import GEOSGeometry
 from django.core.management.base import CommandError, CommandParser
 
 from command_tracker.management.trackable_command import TrackableCommand
@@ -22,6 +20,7 @@ from traffic_control.services.plan_real_matching import (
     PlanMatch,
 )
 from traffic_control.services.signpost_matching import list_signpost_candidates, SignpostPlanCandidates
+from traffic_control.utils.csv_export import line_wkt, metres, write_csv
 
 DEFAULT_OUTPUT_DIR = "plan_real_matching_results"
 MATCHES_FILE = "unlinked_plan_matches.csv"
@@ -112,8 +111,8 @@ class Command(TrackableCommand):
                 "plan_code": plan.plan_code,
                 "plan_name": plan.plan_name,
                 "plan_txt": plan.plan_txt,
-                "plan_x": _metres(plan.plan_location.x),
-                "plan_y": _metres(plan.plan_location.y),
+                "plan_x": metres(plan.plan_location.x),
+                "plan_y": metres(plan.plan_location.y),
                 "candidates": plan.candidate_count,
             }
             rows += [
@@ -124,13 +123,13 @@ class Command(TrackableCommand):
                     "real_code": real.code,
                     "real_name": real.name,
                     "real_txt": real.txt,
-                    "distance_m": _metres(real.candidate.distance),
+                    "distance_m": metres(real.candidate.distance),
                     "on_plans_mount": int(real.on_plans_mount),
-                    "geometry": _line_wkt(plan.plan_location, real.candidate.location),
+                    "geometry": line_wkt(plan.plan_location, real.candidate.location),
                 }
                 for rank, real in enumerate(plan.candidates, start=1)
             ] or [plan_columns]
-        _write_csv(output, rows)
+        write_csv(output, rows)
         with_candidates = sum(bool(plan.candidates) for plan in plans)
         self.stdout.write(
             f"\nUnlinked signpost plans: {len(plans)}, {with_candidates} with candidates, written to {output}"
@@ -148,10 +147,10 @@ class Command(TrackableCommand):
                 "status": match.status,
                 "mount_plan_id": match.mount_plan_id,
                 "mount_real_id": match.mount_real_id,
-                "plan_x": _metres(match.plan_location.centroid.x if match.plan_location else None),
-                "plan_y": _metres(match.plan_location.centroid.y if match.plan_location else None),
-                "real_x": _metres(match.real_location.centroid.x if match.real_location else None),
-                "real_y": _metres(match.real_location.centroid.y if match.real_location else None),
+                "plan_x": metres(match.plan_location.centroid.x if match.plan_location else None),
+                "plan_y": metres(match.plan_location.centroid.y if match.plan_location else None),
+                "real_x": metres(match.real_location.centroid.x if match.real_location else None),
+                "real_y": metres(match.real_location.centroid.y if match.real_location else None),
                 "existing_votes": match.existing_votes,
                 "new_votes": match.new_votes,
                 "other_votes": match.other_votes,
@@ -160,13 +159,13 @@ class Command(TrackableCommand):
                 "real_in_use": int(match.real_in_use),
                 "plan_mount_type": match.plan_mount_type,
                 "real_mount_type": match.real_mount_type,
-                "distance_m": _metres(match.distance),
+                "distance_m": metres(match.distance),
                 "reasons": "; ".join(match.reasons),
-                "geometry": _line_wkt(match.plan_location, match.real_location),
+                "geometry": line_wkt(match.plan_location, match.real_location),
             }
             for match in matches
         ]
-        _write_csv(output, rows)
+        write_csv(output, rows)
 
         self.stdout.write(f"\nUnlinked mount plans with votes: {len(matches)}, written to {output}")
         statuses = Counter(match.status for match in matches)
@@ -194,26 +193,26 @@ class Command(TrackableCommand):
                     "plan_id": match.plan_id,
                     "plan_code": match.plan_code,
                     "plan_name": match.plan_name,
-                    "plan_x": _metres(match.plan_location.x),
-                    "plan_y": _metres(match.plan_location.y),
+                    "plan_x": metres(match.plan_location.x),
+                    "plan_y": metres(match.plan_location.y),
                     "source_name": match.source_name or "",
                     "real_id": best.real_id if best else "",
                     "twin_real_id": (best.twin_id or "") if best else "",
                     "real_code": match.best_code,
                     "real_name": match.best_name,
-                    "real_x": _metres(best.location.x if best else None),
-                    "real_y": _metres(best.location.y if best else None),
-                    "distance_m": _metres(best.distance if best else None),
+                    "real_x": metres(best.location.x if best else None),
+                    "real_y": metres(best.location.y if best else None),
+                    "distance_m": metres(best.distance if best else None),
                     "distance_band": match.band,
-                    "second_distance_m": _metres(match.second_distance),
+                    "second_distance_m": metres(match.second_distance),
                     "candidates": match.candidate_count,
                     "additional_signs": match.additional_signs,
                     **{name: int(match.checks[name]) if best else "" for name in MATCH_CHECKS},
                     "shares_real": int(match.shares_real),
-                    "geometry": _line_wkt(match.plan_location, best.location if best else None),
+                    "geometry": line_wkt(match.plan_location, best.location if best else None),
                 }
             )
-        _write_csv(output, rows)
+        write_csv(output, rows)
 
         self.stdout.write(f"\nUnlinked plans: {len(matches)}, written to {output}")
         self.stdout.write(f"{'confidence':>10} {'plans':>7}")
@@ -228,49 +227,3 @@ class Command(TrackableCommand):
         by_band = Counter((match.band, match.confidence) for match in matches if match.best)
         for _, band in DISTANCE_BANDS:
             self.stdout.write(f"{band:>6} " + " ".join(f"{by_band[(band, c)]:>7}" for c in CONFIDENCES[:-1]))
-
-
-def _metres(value: float | None) -> str:
-    """Format a coordinate or distance in metres for the CSV files.
-
-    Args:
-        value: The value, or None.
-
-    Returns:
-        The value with two decimals, or an empty string for None.
-    """
-    return f"{value:.2f}" if value is not None else ""
-
-
-def _line_wkt(start: GEOSGeometry | None, end: GEOSGeometry | None) -> str:
-    """Return a two-dimensional WKT line from one location to another, for opening the CSV files in QGIS.
-
-    Locations that are not points, e.g. some mount plans, are represented by their centroid.
-
-    Args:
-        start: Location of the plan, or None.
-        end: Location of the real, or None.
-
-    Returns:
-        The line, or an empty string if either location is missing.
-    """
-    if not start or not end:
-        return ""
-    first, second = start.centroid, end.centroid
-    return f"LINESTRING ({first.x:.2f} {first.y:.2f}, {second.x:.2f} {second.y:.2f})"
-
-
-def _write_csv(output: Path, rows: list[dict[str, Any]]) -> None:
-    """Write rows to a CSV file, creating its directory.
-
-    The header lists every key in the order they first appear. Rows missing a key get an empty value there.
-
-    Args:
-        output: CSV file to write.
-        rows: The rows.
-    """
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=list(dict.fromkeys(key for row in rows for key in row)), restval="")
-        writer.writeheader()
-        writer.writerows(rows)
