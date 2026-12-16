@@ -27,13 +27,11 @@ A management command, `find_reals_for_unlinked_plans`, that does not change plan
 | Option | What it does |
 |---|---|
 | `--match` | For every unlinked plan, finds the best candidate real and writes it, with the evidence and a confidence tier, to `plan_real_matching_results/unlinked_plan_matches.csv` |
-| `--simulate-offsets 0 2 10 25` | Moves the plans of existing links by the given distances in random directions and checks how often each rule finds the linked real |
-| `--simulate-offsets … --hide-linked-real` | The same, but the linked real is treated as nonexistent. Simulates plans whose sign was never built: every pick is a wrong link |
 | `--match-mounts` | For every unlinked mount plan, finds the mount real that the signs on it point to, see [Mount links](#mount-links). Writes `plan_real_matching_results/unlinked_mount_matches.csv` |
 | `--list-signposts` | For every unlinked signpost plan, lists the three nearest candidate reals for review, see [Signposts](#signposts). Writes `plan_real_matching_results/unlinked_signpost_candidates.csv` |
 | `--output-dir` | Another directory for the CSV files above. Default: `plan_real_matching_results` |
 
-Example: `uv run ./manage.py find_reals_for_unlinked_plans --match`. The simulations take several minutes per offset.
+Example: `uv run ./manage.py find_reals_for_unlinked_plans --match`.
 
 The CSV files are results to review, not part of the code, and are not committed.
 
@@ -71,14 +69,14 @@ Plan direction cannot be used: almost all plans have direction 0 or none.
 
 | Tier | Meant for | Rule |
 |---|---|---|
-| high | Linking without review | `gap_min50` + `mutual_nearest` with d < 2 m, `gap_3d_plus_5` + `as_match` + `mutual_nearest`, or `gap_3d_plus_5` + `mutual_nearest` with d < 5 m |
+| high | Linking without review | `gap_3d_plus_5` + `as_match` + `mutual_nearest`, or `gap_3d_plus_5` + `mutual_nearest` with d < 5 m |
 | medium | Manual review | `gap_3d_plus_5` + `mutual_nearest` with d < 10 m |
 | low | Not to be linked | Has candidates, but fails the above |
 | none | Nothing to link | No candidate within 105 m |
 
 Requiring `mutual_nearest` in every high and medium rule keeps two plans from sharing a real. As a safety net, plans
 whose high or medium real (either face) is also another plan's high or medium real get low (`shares_real` in the
-CSV). The limits come from the production results below. The simulations count the tiers directly (`tier_high`, `tier_medium`).
+CSV). The limits come from the production results below. The simulations counted the tiers directly (`tier_high`, `tier_medium`).
 
 ### Duplicate plans
 
@@ -88,11 +86,14 @@ compete for the same real, fail `mutual_nearest` and get low, so they are not li
 ## How precision is estimated
 
 Manual review of random samples was slow and mostly confirmed obvious cases, so precision is estimated from the
-data instead:
+data instead. The simulations below were run with the command's `--simulate-offsets` and `--hide-linked-real`
+options, which were removed afterwards to keep the code small. To run them again, take the code from commit
+`781cc22c` of branch `LIIK-734-find-reals-for-unlinked-plans`.
 
-1. **When the real exists** (`--simulate-offsets`): how often each rule picks the linked real.
-2. **When the real does not exist** (`--hide-linked-real`): how often each rule still picks something. Every such
-   pick is wrong.
+1. **When the real exists** (`--simulate-offsets`): moves the plans of existing links by given distances in random
+   directions and counts how often each rule picks the linked real.
+2. **When the real does not exist** (`--hide-linked-real`): the same, but the linked real is treated as
+   nonexistent, so every pick is wrong. Simulates plans whose sign was never built.
 3. **How many unlinked plans have a real:** compare the distance to the nearest candidate among unlinked plans with
    the two simulated cases. A real that exists is almost always within a few metres, so the share of unlinked plans
    whose nearest candidate is 10 m or more away tells how many have no real.

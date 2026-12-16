@@ -5,7 +5,6 @@ through ``legacy_code`` (old style code) in either direction. No knowledge of in
 """
 
 import math
-import random
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from uuid import UUID
@@ -127,7 +126,6 @@ def find_candidate_reals(
     plan: TrafficSignPlan | SignpostPlan,
     max_distance: float,
     linked_device_types: LinkedDeviceTypes,
-    location: Point | None = None,
 ) -> list[Candidate]:
     """Find active reals near a plan that could be the plan's real, nearest first.
 
@@ -139,12 +137,10 @@ def find_candidate_reals(
         plan: Traffic sign or signpost plan to find reals for.
         max_distance: Search distance in metres.
         linked_device_types: Result of ``build_linked_device_types``.
-        location: Location to search from instead of the plan's own, used to simulate misplaced plans.
 
     Returns:
         Candidates ordered by distance, and by id at equal distance so that runs give the same results.
     """
-    location = location or plan.location
     device_type_ids = linked_device_types.get(plan.device_type_id, frozenset({plan.device_type_id}))
     real_model, plan_field = (
         (SignpostReal, "signpost_plan") if isinstance(plan, SignpostPlan) else (TrafficSignReal, "traffic_sign_plan")
@@ -154,9 +150,9 @@ def find_candidate_reals(
         .filter(
             Q(**{f"{plan_field}__isnull": True}) | Q(**{plan_field: plan}),
             device_type_id__in=device_type_ids,
-            location__dwithin=(location, D(m=max_distance)),
+            location__dwithin=(plan.location, D(m=max_distance)),
         )
-        .annotate(distance=Distance("location", location))
+        .annotate(distance=Distance("location", plan.location))
         .order_by("distance", "id")
         .values_list("id", "distance", "location", "device_type_id", "direction")
     )
@@ -227,86 +223,8 @@ def _is_other_face(first: Candidate, second: Candidate) -> bool:
     return min(angle, 360 - angle) >= DOUBLE_SIDED_MIN_ANGLE
 
 
-SIMULATION_CHECKS = (
-    "only_candidate",
-    "gap_3d_plus_5",
-    "gap_min50",
-    "gap_min100",
-    "mutual_nearest",
-    "gap_3d_plus_5+mutual",
-    "gap_min50+mutual",
-    "gap_3d_plus_5+as_match",
-    "gap_min50+as_match",
-    "tier_high",
-    "tier_medium",
-)
-BAND_CHECKS = (
-    "gap_3d_plus_5",
-    "gap_min50",
-    "gap_min100",
-    "gap_3d_plus_5+mutual",
-    "gap_min50+mutual",
-    "tier_high",
-    "tier_medium",
-)
-SIMULATION_SEED = 0
 GAP_MIN_RADII = {"gap_3d_plus_5": 0.0, "gap_min50": 50.0, "gap_min100": 100.0}
 DISTANCE_BANDS = ((2.0, "<2"), (5.0, "2-5"), (10.0, "5-10"), (25.0, "10-25"), (50.0, "25-50"), (math.inf, ">=50"))
-
-
-@dataclass
-class CheckCounts:
-    """How often a check picked a real, and how often the pick was the linked real.
-
-    Attributes:
-        picked: Plans for which the check picked a real.
-        correct: Picks that were the real the plan is linked to.
-    """
-
-    picked: int = 0
-    correct: int = 0
-
-    @property
-    def precision(self) -> float | None:
-        """Share of correct picks, or None without picks."""
-        return self.correct / self.picked if self.picked else None
-
-
-@dataclass
-class SimulationRow:
-    """Outcome of matching existing links after moving each plan a fixed distance.
-
-    Attributes:
-        offset: Distance in metres each plan was moved, in a random direction.
-        links: Number of simulated links.
-        linked_real_found: Links whose real was within ``3 * offset + 5`` metres of the moved plan.
-        no_candidates: Links with no candidate at all within the search radius.
-        nearest_bands: Links per distance band of the nearest candidate, ``"none"`` without candidates.
-        checks: Counts per check name, see ``SIMULATION_CHECKS``.
-    """
-
-    offset: float
-    links: int = 0
-    linked_real_found: int = 0
-    no_candidates: int = 0
-    nearest_bands: Counter[str] = field(default_factory=Counter)
-    checks: dict[str, CheckCounts] = field(default_factory=lambda: {name: CheckCounts() for name in SIMULATION_CHECKS})
-
-
-@dataclass
-class SimulationResult:
-    """Simulation outcome per offset, and the gap checks' outcome per observed nearest distance.
-
-    Attributes:
-        rows: One row per offset.
-        by_band: Counts per (gap check name, distance band label), over all offsets. The band is that of the
-            nearest candidate's distance, which is also known for real unlinked plans.
-        plans_with_additional_signs: Simulated plans that have at least one additional sign plan.
-    """
-
-    rows: list[SimulationRow]
-    by_band: dict[tuple[str, str], CheckCounts]
-    plans_with_additional_signs: int = 0
 
 
 AdditionalSignTypes = dict[UUID, tuple[UUID, ...]]
@@ -390,82 +308,6 @@ def distance_band(distance: float) -> str:
     return next(label for upper, label in DISTANCE_BANDS if distance < upper)
 
 
-def simulate_offsets(
-    offsets: list[float],
-    hide_linked_real: bool = False,
-) -> SimulationResult:
-    """Simulate misplaced plans by moving linked plans and matching them again.
-
-    Every in-use, unreplaced plan with an in-use real is moved the offset distance in a random direction and
-    candidates are searched within
-    ``max(3 * offset + 15, 105)`` metres of the moved location. The checks pick a real as follows:
-
-    - ``only_candidate``: the only candidate within ``3 * offset + 5`` metres. Uses the known offset, so it only
-      shows what is achievable.
-    - ``gap_3d_plus_5``: the nearest candidate at distance d, if no other candidate lies within ``3 * d + 5``
-      metres. ``gap_min50`` / ``gap_min100`` look at least 50 / 100 metres around.
-    - ``mutual_nearest``: the nearest candidate, if no other unlinked plan with the same sign is at least as close
-      to it.
-    - ``...+mutual`` / ``...+as_match``: the gap check and ``mutual_nearest`` / matching additional signs agree.
-
-    The checks see only the candidates within ``MATCH_SEARCH_RADIUS``, like ``match_unlinked_plans``.
-
-    With ``hide_linked_real`` the linked real is removed from the candidates, which simulates plans whose real does
-    not exist (never built or removed). Every pick is then a wrong link.
-
-    Args:
-        offsets: Distances in metres to move the plans.
-        hide_linked_real: Leave the linked real out of the candidates.
-
-    Returns:
-        Counts per offset and, for ``BAND_CHECKS``, per observed nearest distance band.
-    """
-    linked_device_types = build_linked_device_types()
-    additional_by_plan, additional_by_real = load_additional_sign_types()
-    links = list(
-        in_use(TrafficSignReal.objects)
-        .filter(traffic_sign_plan__in=in_use(device_plan_get_current(TrafficSignPlan)))
-        .select_related("traffic_sign_plan")
-        .only("id", "traffic_sign_plan__id", "traffic_sign_plan__location", "traffic_sign_plan__device_type_id")
-        .order_by("id")
-    )
-    result = SimulationResult(
-        rows=[],
-        by_band={(name, label): CheckCounts() for name in BAND_CHECKS for _, label in DISTANCE_BANDS},
-        plans_with_additional_signs=sum(1 for real in links if real.traffic_sign_plan_id in additional_by_plan),
-    )
-    for offset in offsets:
-        row = SimulationRow(offset=offset)
-        rng = random.Random(f"{SIMULATION_SEED}:{float(offset)}")
-        search_radius = max(3 * offset + 15, max(GAP_MIN_RADII.values()) + 5)
-        for real in links:
-            plan = real.traffic_sign_plan
-            angle = rng.uniform(0, 2 * math.pi)
-            moved = Point(
-                plan.location.x + offset * math.cos(angle),
-                plan.location.y + offset * math.sin(angle),
-                plan.location.z,
-                srid=plan.location.srid,
-            )
-            candidates = merge_double_sided(
-                find_candidate_reals(plan, search_radius, linked_device_types, location=moved)
-            )
-            if hide_linked_real:
-                candidates = [c for c in candidates if real.id not in c.real_ids]
-            nearest_state = (
-                additional_signs_state(
-                    additional_by_plan.get(plan.id, ()),
-                    additional_by_real.get(candidates[0].real_id, ()),
-                    linked_device_types,
-                )
-                if candidates
-                else ""
-            )
-            _count_simulation(result, row, real.id, plan.id, candidates, nearest_state, linked_device_types)
-        result.rows.append(row)
-    return result
-
-
 TIE_TOLERANCE = 0.05
 
 
@@ -508,7 +350,11 @@ def evaluate_checks(
 ) -> dict[str, bool]:
     """Tell which checks accept the nearest candidate as the plan's real.
 
-    See ``simulate_offsets`` for the checks. ``only_candidate`` is not included because it needs a known offset.
+    - ``gap_3d_plus_5``: the nearest candidate at distance d, if no other candidate lies within ``3 * d + 5``
+      metres. ``gap_min50`` / ``gap_min100`` look at least 50 / 100 metres around.
+    - ``mutual_nearest``: the nearest candidate, if no other unlinked plan with the same sign is at least as close
+      to it.
+    - ``...+mutual`` / ``...+as_match``: the gap check and ``mutual_nearest`` / matching additional signs agree.
 
     Args:
         plan_id: Id of the plan the candidates were found for.
@@ -533,61 +379,6 @@ def evaluate_checks(
     return passes
 
 
-def _count_simulation(
-    result: SimulationResult,
-    row: SimulationRow,
-    linked_real_id: UUID,
-    plan_id: UUID,
-    candidates: list[Candidate],
-    nearest_additional_state: str,
-    linked_device_types: LinkedDeviceTypes,
-) -> None:
-    """Add one moved plan's outcome to the simulation result.
-
-    Args:
-        result: Result whose per-band counts to update.
-        row: Row of the current offset to update.
-        linked_real_id: Id of the real the plan is actually linked to.
-        plan_id: Id of the moved plan.
-        candidates: Candidates found from the moved location, nearest first.
-        nearest_additional_state: Additional sign comparison with the nearest candidate, see
-            ``additional_signs_state``.
-        linked_device_types: Result of ``build_linked_device_types``.
-    """
-    row.links += 1
-    within_offset_radius = [c for c in candidates if c.distance <= 3 * row.offset + 5]
-    row.linked_real_found += any(linked_real_id in c.real_ids for c in within_offset_radius)
-    row.nearest_bands[distance_band(candidates[0].distance) if candidates else "none"] += 1
-    if not candidates:
-        row.no_candidates += 1
-        return
-
-    nearest = candidates[0]
-    passes = {"only_candidate": len(within_offset_radius) == 1}
-    matcher_candidates = [c for c in candidates if c.distance <= MATCH_SEARCH_RADIUS]
-    if matcher_candidates:
-        checks = evaluate_checks(
-            plan_id, matcher_candidates, nearest_additional_state, MATCH_SEARCH_RADIUS, linked_device_types
-        )
-        passes.update(checks)
-    else:
-        passes.update(dict.fromkeys(MATCH_CHECKS, False))
-    tier = confidence_tier(passes, nearest.distance)
-    passes["tier_high"] = tier == "high"
-    passes["tier_medium"] = tier == "medium"
-
-    correct = linked_real_id in nearest.real_ids
-    band = distance_band(nearest.distance)
-    for name, passed in passes.items():
-        if not passed:
-            continue
-        row.checks[name].picked += 1
-        row.checks[name].correct += correct
-        if name in BAND_CHECKS:
-            result.by_band[(name, band)].picked += 1
-            result.by_band[(name, band)].correct += correct
-
-
 MATCH_SEARCH_RADIUS = 105.0
 MATCH_CHECKS = (
     "gap_3d_plus_5",
@@ -606,11 +397,10 @@ MEDIUM_MAX_DISTANCE = 10.0
 def confidence_tier(checks: dict[str, bool], distance: float) -> str:
     """Return the confidence of the nearest candidate being the plan's real.
 
-    ``high``, meant for linking without review: passes ``gap_min50+mutual`` within 2 metres,
-    ``gap_3d_plus_5+as_match`` and ``mutual_nearest``, or ``gap_3d_plus_5+mutual`` within 5 metres. ``medium``, meant
-    for review: passes ``gap_3d_plus_5+mutual`` within 10 metres. ``low``: anything else. The limits follow the
-    simulations of LIIK-734 on production data. Requiring ``mutual_nearest`` everywhere keeps two plans from sharing
-    a high or medium match.
+    ``high``, meant for linking without review: passes ``gap_3d_plus_5+as_match`` and ``mutual_nearest``, or
+    ``gap_3d_plus_5+mutual`` within 5 metres. ``medium``, meant for review: passes ``gap_3d_plus_5+mutual`` within
+    10 metres. ``low``: anything else. The limits follow the simulations of LIIK-734 on production data. Requiring
+    ``mutual_nearest`` everywhere keeps two plans from sharing a high or medium match.
 
     Args:
         checks: Check name to whether it passes, see ``evaluate_checks``.
@@ -619,9 +409,7 @@ def confidence_tier(checks: dict[str, bool], distance: float) -> str:
     Returns:
         ``high``, ``medium`` or ``low``.
     """
-    near_and_alone = checks["gap_min50+mutual"] and distance < 2
-    additional_signs_agree = checks["gap_3d_plus_5+as_match"] and checks["mutual_nearest"]
-    if near_and_alone or additional_signs_agree:
+    if checks["gap_3d_plus_5+as_match"] and checks["mutual_nearest"]:
         return "high"
     if checks["gap_3d_plus_5+mutual"] and distance < HIGH_MAX_DISTANCE:
         return "high"

@@ -18,8 +18,6 @@ from traffic_control.services.plan_real_matching import (
     match_unlinked_plans,
     merge_double_sided,
     PlanMatch,
-    simulate_offsets,
-    SIMULATION_CHECKS,
 )
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
@@ -107,107 +105,21 @@ def test_inactive_lifecycle_reals_and_plans_are_ignored():
 
 
 @pytest.mark.django_db
-def test_simulate_offsets_finds_lone_real_without_additional_signs():
+def test_match_unlinked_plans_gap_checks_look_further_around_but_not_beyond_the_search_radius() -> None:
     device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    TrafficSignRealFactory(location=_point(), device_type=device_type, traffic_sign_plan=plan)
-
-    result = simulate_offsets([3])
-
-    (row,) = result.rows
-    assert row.links == 1
-    assert row.linked_real_found == 1
-    not_passed = {"gap_3d_plus_5+as_match", "gap_min50+as_match", "tier_medium"}
-    for name in SIMULATION_CHECKS:
-        expected = (0, 0) if name in not_passed else (1, 1)
-        assert (row.checks[name].picked, row.checks[name].correct) == expected, name
-    assert (result.by_band[("gap_min100", "2-5")].picked, result.by_band[("gap_min100", "2-5")].correct) == (1, 1)
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_checks_only_see_the_match_search_radius() -> None:
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    TrafficSignRealFactory(location=_point(), device_type=device_type, traffic_sign_plan=plan)
-
-    (row,) = simulate_offsets([40]).rows
-
-    # The real is 40 m away, so the gap check would need 125 m, more than the matcher searches.
-    assert row.linked_real_found == 1
-    assert row.checks["only_candidate"].picked == 1
-    assert row.checks["mutual_nearest"].picked == 1
-    assert row.checks["gap_3d_plus_5"].picked == 0
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_directions_of_an_offset_do_not_depend_on_other_offsets() -> None:
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    for index in range(10):
-        dx = 1000.0 * index
-        plan = get_traffic_sign_plan(location=_point(dx), device_type=device_type)
-        TrafficSignRealFactory(location=_point(dx), device_type=device_type, traffic_sign_plan=plan)
-        # Nearer than the linked real when the plan moves roughly east.
-        TrafficSignRealFactory(location=_point(dx + 12), device_type=device_type)
-
-    (alone,) = simulate_offsets([10]).rows
-    _, after_other = simulate_offsets([5, 10]).rows
-
-    assert alone == after_other
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_gap_check_skips_close_second_candidate():
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    TrafficSignRealFactory(location=_point(), device_type=device_type, traffic_sign_plan=plan)
+    second_at_40 = get_traffic_sign_plan(location=_point(), device_type=device_type, source_id="100")
     TrafficSignRealFactory(location=_point(2), device_type=device_type)
-
-    (row,) = simulate_offsets([10]).rows
-
-    assert row.checks["gap_3d_plus_5"].picked == 0
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_gap_min_radius_looks_further_around():
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    TrafficSignRealFactory(location=_point(), device_type=device_type, traffic_sign_plan=plan)
     TrafficSignRealFactory(location=_point(40), device_type=device_type)
+    alone_at_40 = get_traffic_sign_plan(location=_point(1000), device_type=device_type, source_id="101")
+    TrafficSignRealFactory(location=_point(1040), device_type=device_type)
 
-    (row,) = simulate_offsets([2]).rows
+    matches = {match.plan_id: match for match in match_unlinked_plans()}
 
-    assert row.checks["gap_3d_plus_5"].picked == 1
-    assert row.checks["gap_min50"].picked == 0
-    assert row.checks["gap_min100"].picked == 0
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_hidden_linked_real_makes_every_pick_wrong():
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    TrafficSignRealFactory(location=_point(), device_type=device_type, traffic_sign_plan=plan)
-    TrafficSignRealFactory(location=_point(3), device_type=device_type)
-
-    (row,) = simulate_offsets([2], hide_linked_real=True).rows
-
-    assert row.linked_real_found == 0
-    assert row.checks["gap_min100"].picked == 1
-    assert row.checks["gap_min100"].correct == 0
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_counts_plans_without_candidates():
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    TrafficSignRealFactory(location=_point(), device_type=device_type, traffic_sign_plan=plan)
-
-    (present,) = simulate_offsets([0]).rows
-    (hidden,) = simulate_offsets([0], hide_linked_real=True).rows
-
-    assert present.no_candidates == 0
-    assert hidden.no_candidates == 1
-    assert present.nearest_bands == {"<2": 1}
-    assert hidden.nearest_bands == {"none": 1}
+    checks = matches[second_at_40.id].checks
+    assert (checks["gap_3d_plus_5"], checks["gap_min50"], checks["gap_min100"]) == (True, False, False)
+    # The real is 40 m away, so the gap check would need 125 m, more than the matcher searches.
+    checks = matches[alone_at_40.id].checks
+    assert (checks["gap_3d_plus_5"], checks["mutual_nearest"]) == (False, True)
 
 
 @pytest.mark.django_db
@@ -222,43 +134,6 @@ def test_additional_signs_state():
     assert additional_signs_state((new_type.id,), (other_type.id,), linked) == "mismatch"
     assert additional_signs_state((new_type.id,), (), linked) == "mismatch"
     assert additional_signs_state((new_type.id,), (old_type.id, other_type.id), linked) == "mismatch"
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_additional_sign_mismatch_blocks_wrong_nearest_real():
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    additional_type = TrafficControlDeviceTypeFactory(code="H20", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    AdditionalSignPlanFactory(location=_point(), device_type=additional_type, parent=plan)
-    linked_real = TrafficSignRealFactory(location=_point(20), device_type=device_type, traffic_sign_plan=plan)
-    AdditionalSignRealFactory(location=_point(20), device_type=additional_type, parent=linked_real)
-    TrafficSignRealFactory(location=_point(1), device_type=device_type)
-
-    result = simulate_offsets([0])
-
-    (row,) = result.rows
-    assert result.plans_with_additional_signs == 1
-    assert (row.checks["gap_3d_plus_5"].picked, row.checks["gap_3d_plus_5"].correct) == (1, 0)
-    assert row.checks["gap_3d_plus_5+as_match"].picked == 0
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_mutual_nearest_counts_other_unlinked_plans():
-    device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type, source_id="100")
-    TrafficSignRealFactory(location=_point(), device_type=device_type, traffic_sign_plan=plan)
-
-    (row,) = simulate_offsets([10]).rows
-
-    assert row.links == 1
-    assert (row.checks["mutual_nearest"].picked, row.checks["mutual_nearest"].correct) == (1, 1)
-
-    get_traffic_sign_plan(location=_point(), device_type=device_type, source_id="999")
-
-    (row,) = simulate_offsets([10]).rows
-
-    assert row.checks["mutual_nearest"].picked == 0
-    assert row.checks["gap_3d_plus_5+mutual"].picked == 0
 
 
 @pytest.mark.django_db
@@ -369,20 +244,6 @@ def test_match_unlinked_plans_double_sided_sign_can_be_high():
     assert match.candidate_count == 1
     assert set(match.best.real_ids) == {front.id, back.id}
     assert match.confidence == "high"
-
-
-@pytest.mark.django_db
-def test_simulate_offsets_hiding_a_real_hides_its_other_face():
-    device_type = TrafficControlDeviceTypeFactory(code="E6", legacy_code="")
-    plan = get_traffic_sign_plan(location=_point(), device_type=device_type)
-    TrafficSignRealFactory(location=_point(), device_type=device_type, direction=90, traffic_sign_plan=plan)
-    TrafficSignRealFactory(location=_point(0.1), device_type=device_type, direction=270)
-
-    (present,) = simulate_offsets([0]).rows
-    (hidden,) = simulate_offsets([0], hide_linked_real=True).rows
-
-    assert (present.checks["gap_min50"].picked, present.checks["gap_min50"].correct) == (1, 1)
-    assert hidden.no_candidates == 1
 
 
 @pytest.mark.django_db

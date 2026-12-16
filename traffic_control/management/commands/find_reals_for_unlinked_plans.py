@@ -15,15 +15,11 @@ from traffic_control.services.mount_link_derivation import (
     new_mount_votes,
 )
 from traffic_control.services.plan_real_matching import (
-    BAND_CHECKS,
     CONFIDENCES,
     DISTANCE_BANDS,
     MATCH_CHECKS,
     match_unlinked_plans,
     PlanMatch,
-    simulate_offsets,
-    SIMULATION_CHECKS,
-    SIMULATION_SEED,
 )
 from traffic_control.services.signpost_matching import list_signpost_candidates, SignpostPlanCandidates
 
@@ -38,7 +34,6 @@ class Command(TrackableCommand):
         "Find traffic sign reals that likely belong to traffic sign plans without a real. Plans and reals are not "
         "changed. "
         "--match writes the best candidate of every unlinked plan to a CSV file. "
-        "--simulate-offsets moves the plans of existing links a given distance and checks how the matcher copes. "
         "--match-mounts derives mount plan links from the links of the signs on the mounts. "
         "--list-signposts lists candidate reals of unlinked signpost plans for review."
     )
@@ -49,20 +44,6 @@ class Command(TrackableCommand):
         Args:
             parser: Argument parser to add the arguments to.
         """
-        parser.add_argument(
-            "--simulate-offsets",
-            type=float,
-            nargs="+",
-            help="Move the plans of existing links these distances in metres in random directions and match again.",
-        )
-        parser.add_argument(
-            "--hide-linked-real",
-            action="store_true",
-            help=(
-                "With --simulate-offsets, leave each plan's linked real out of the candidates to simulate plans "
-                "without a real. Every pick is then a wrong link."
-            ),
-        )
         parser.add_argument(
             "--match",
             action="store_true",
@@ -97,12 +78,10 @@ class Command(TrackableCommand):
             args: Positional arguments.
             options: Command options.
         """
-        if not any(options[name] for name in ("simulate_offsets", "match", "match_mounts", "list_signposts")):
-            raise CommandError("Give --match, --match-mounts, --list-signposts or --simulate-offsets.")
+        if not any(options[name] for name in ("match", "match_mounts", "list_signposts")):
+            raise CommandError("Give --match, --match-mounts or --list-signposts.")
 
         output_dir = Path(options["output_dir"])
-        if options["simulate_offsets"]:
-            self._simulate(sorted(options["simulate_offsets"]), options["hide_linked_real"])
         matches: list[PlanMatch] | None = None
         if options["match"]:
             matches = match_unlinked_plans()
@@ -249,52 +228,6 @@ class Command(TrackableCommand):
         by_band = Counter((match.band, match.confidence) for match in matches if match.best)
         for _, band in DISTANCE_BANDS:
             self.stdout.write(f"{band:>6} " + " ".join(f"{by_band[(band, c)]:>7}" for c in CONFIDENCES[:-1]))
-
-    def _simulate(self, offsets: list[float], hide_linked_real: bool) -> None:
-        """Print how the matcher does when the plans of existing links are moved.
-
-        Args:
-            offsets: Distances in metres to move the plans.
-            hide_linked_real: Leave the linked real out of the candidates.
-        """
-        result = simulate_offsets(offsets, hide_linked_real)
-        hidden = ", linked real hidden: every pick is a wrong link" if hide_linked_real else ""
-        self.stdout.write(
-            f"\nSimulation of moved plans (seed {SIMULATION_SEED}, search radius max(3 * offset + 15, 105) m{hidden})"
-        )
-        links = result.rows[0].links if result.rows else 0
-        self.stdout.write(f"Plans with additional signs: {result.plans_with_additional_signs} of {links}")
-        for row in result.rows:
-            self.stdout.write(f"Offset {row.offset} m: no candidates within the search radius for {row.no_candidates}")
-        band_labels = [label for _, label in DISTANCE_BANDS] + ["none"]
-        self.stdout.write("\nLinks per distance band of the nearest candidate, all links")
-        self.stdout.write(f"{'offset_m':>8} " + " ".join(f"{label:>6}" for label in band_labels))
-        for row in result.rows:
-            self.stdout.write(f"{row.offset:>8} " + " ".join(f"{row.nearest_bands[label]:>6}" for label in band_labels))
-        self.stdout.write(
-            f"{'offset_m':>8} {'links':>6} {'real_found':>10} {'check':>20} {'picked':>7} {'correct':>7} "
-            f"{'wrong':>6} {'precision':>9} {'coverage':>9}"
-        )
-        for row in result.rows:
-            for name in SIMULATION_CHECKS:
-                counts = row.checks[name]
-                precision = f"{counts.precision:.4f}" if counts.precision is not None else "-"
-                coverage = f"{counts.correct / row.links:.4f}" if row.links else "-"
-                self.stdout.write(
-                    f"{row.offset:>8} {row.links:>6} {row.linked_real_found:>10} {name:>20} {counts.picked:>7} "
-                    f"{counts.correct:>7} {counts.picked - counts.correct:>6} {precision:>9} {coverage:>9}"
-                )
-
-        self.stdout.write("\nChecks by distance to the nearest candidate, all offsets together")
-        self.stdout.write(f"{'check':>22} {'nearest_m':>9} {'picked':>7} {'correct':>7} {'wrong':>6} {'precision':>9}")
-        for name in BAND_CHECKS:
-            for _, band in DISTANCE_BANDS:
-                counts = result.by_band[(name, band)]
-                precision = f"{counts.precision:.4f}" if counts.precision is not None else "-"
-                self.stdout.write(
-                    f"{name:>22} {band:>9} {counts.picked:>7} {counts.correct:>7} "
-                    f"{counts.picked - counts.correct:>6} {precision:>9}"
-                )
 
 
 def _metres(value: float | None) -> str:
