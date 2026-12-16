@@ -1,4 +1,6 @@
 import pytest
+from factory.django import DjangoModelFactory
+from pytest_django import DjangoAssertNumQueries
 
 from city_furniture.tests.factories import (
     CityFurnitureDeviceTypeFactory,
@@ -77,3 +79,27 @@ def test_endpoint_query_counts(django_assert_max_num_queries, endpoint, factory_
     # Loose fit because some models seem to have pre-created objects, and this test is about number of queries. There
     # are better tests for testing API correctness
     assert len(response_data.get("results", [])) >= ITEM_COUNT
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "endpoint, factory_class",
+    (("/v1/mount-plans/", MountPlanFactory), ("/v1/mount-reals/", MountRealFactory)),
+)
+def test_mount_endpoint_query_counts_with_portal_types(
+    django_assert_max_num_queries: DjangoAssertNumQueries, endpoint: str, factory_class: type[DjangoModelFactory]
+) -> None:
+    """
+    Ensures that fetching 50 portals with a portal type does not trigger N+1 queries.
+    The factories create mounts without a portal type by default, as only portals can have one.
+    """
+    factory_class.create_batch(ITEM_COUNT, portal=True)
+    client = get_api_client(user=get_user("test_user_admin", admin=True))
+
+    with django_assert_max_num_queries(MAX_ALLOWED_QUERIES):
+        response = client.get(f"{endpoint}?limit={ITEM_COUNT}")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert len(results) == ITEM_COUNT
+    assert all(result["portal_type"] for result in results)

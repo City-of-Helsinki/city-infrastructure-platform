@@ -2711,6 +2711,11 @@ msgstr "Rakenne"
 msgid "Portal type"
 msgstr "Portaalityyppi"
 
+# AI translation - needs human review
+msgid "Portal type can only be set when the mount type is Portal."
+msgstr ""
+"Portaalityypin voi asettaa vain, kun kiinnityskohteen tyyppi on Portaali."
+
 msgid "Portal types"
 msgstr "Portaalityypit"
 

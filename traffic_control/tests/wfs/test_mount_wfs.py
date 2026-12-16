@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.gis.geos import GeometryCollection, GEOSGeometry, MultiLineString, MultiPoint
+from factory.django import DjangoModelFactory
 
 from traffic_control.tests.factories import MountPlanFactory, MountRealFactory
 from traffic_control.tests.test_base_api import (
@@ -15,6 +16,7 @@ from traffic_control.tests.wfs.wfs_utils import (
     geojson_crs,
     geojson_feature_id,
     geojson_feature_point_coordinates,
+    geojson_feature_property,
     geojson_get_features,
     gml_envelope,
     gml_feature_crs,
@@ -354,3 +356,24 @@ def test__wfs_mount_centroid_geojson(feature_name, factory, geometry):
     # Coordinate order is always [X,Y,Z] in GeoJSON
     centroid_location = device.centroid_location
     assert geojson_feature_point_coordinates(feature) == [centroid_location.x, centroid_location.y, centroid_location.z]
+
+
+@pytest.mark.parametrize(
+    "model_name, factory",
+    (
+        ("mountplan", MountPlanFactory),
+        ("mountreal", MountRealFactory),
+    ),
+)
+@pytest.mark.django_db
+def test__wfs_mount__geojson_portal_type(model_name: str, factory: type[DjangoModelFactory]) -> None:
+    """The portal type of a portal is nested in the feature."""
+    factory(location=test_point_helsinki, portal=True)
+
+    feature = geojson_get_features(wfs_get_features_geojson(model_name))[0]
+
+    assert geojson_feature_property(feature, "portal_type") == {
+        "structure": "Structure",
+        "build_type": "BuildType",
+        "model": "Model",
+    }
