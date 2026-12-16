@@ -54,6 +54,7 @@ from traffic_control.models import (
     TrafficSignReal,
     TrafficSignRealOperation,
 )
+from traffic_control.models.mount import PORTAL_MOUNT_TYPE_CODE
 from traffic_control.services.additional_sign import additional_sign_plan_replace
 from traffic_control.services.barrier import barrier_plan_replace
 from traffic_control.services.mount import mount_plan_replace
@@ -380,6 +381,13 @@ class MountPlanFactory(factory.django.DjangoModelFactory):
         model = MountPlan
         django_get_or_create = ["source_id", "source_name"]
 
+    class Params:
+        # A portal with a portal type; only portals can have one.
+        portal = factory.Trait(
+            mount_type=factory.SubFactory(MountTypeFactory, code=PORTAL_MOUNT_TYPE_CODE, description="Portal"),
+            portal_type=factory.SubFactory(PortalTypeFactory),
+        )
+
     source_id = factory.Sequence(lambda n: f"MOUNT_PLAN_SOURCE_ID_{n}")
     source_name = factory.Sequence(lambda n: f"MOUNT_PLAN_SOURCE_NAME_{n}")
     location = test_point
@@ -392,7 +400,7 @@ def get_mount_plan(location="", plan=None, replaces=None, **kwargs) -> MountPlan
     user = get_user("test_user")
 
     mount_plan = MountPlanFactory(
-        mount_type=get_mount_type(code="PORTAL", description="Portal"),
+        mount_type=get_mount_type(code=PORTAL_MOUNT_TYPE_CODE, description="Portal"),
         location=location or test_point,
         lifecycle=Lifecycle.ACTIVE,
         plan=plan,
@@ -413,10 +421,17 @@ class MountRealFactory(factory.django.DjangoModelFactory):
         model = MountReal
         django_get_or_create = ("source_id", "source_name")
 
+    class Params:
+        # A portal with a portal type; only portals can have one.
+        portal = factory.Trait(
+            mount_type=factory.SubFactory(MountTypeFactory, code=PORTAL_MOUNT_TYPE_CODE, description="Portal"),
+            portal_type=factory.SubFactory(PortalTypeFactory),
+        )
+
     location = test_point
     height = 1
     base = factory.Sequence(lambda n: f"mount_base_{n}")
-    portal_type = factory.SubFactory(PortalTypeFactory)
+    portal_type = None
     mount_type = factory.SubFactory(MountTypeFactory)
     material = "test material"
     txt = ""
@@ -441,7 +456,7 @@ def get_mount_real(location="", mount_plan=None) -> MountReal:
 
     return MountReal.objects.get_or_create(
         mount_plan=mount_plan,
-        mount_type=get_mount_type(code="PORTAL", description="Portal"),
+        mount_type=get_mount_type(code=PORTAL_MOUNT_TYPE_CODE, description="Portal"),
         location=location or test_point,
         installation_date=datetime.date(2020, 1, 1),
         lifecycle=Lifecycle.ACTIVE,

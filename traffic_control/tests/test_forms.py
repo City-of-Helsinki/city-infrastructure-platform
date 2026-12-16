@@ -3,14 +3,22 @@ from enum import member
 import pytest
 from django.conf import settings
 from django.contrib.gis.geos import Point
-from django.forms import forms
+from django.forms import forms, ModelForm
 from enumfields import Enum, EnumIntegerField
 
 from traffic_control.enums import Lifecycle
-from traffic_control.forms import AdminEnumChoiceField, TrafficSignRealModelForm
+from traffic_control.forms import (
+    AdminEnumChoiceField,
+    MountPlanModelForm,
+    MountRealModelForm,
+    TrafficSignRealModelForm,
+)
+from traffic_control.models.mount import PORTAL_MOUNT_TYPE_CODE
 from traffic_control.tests.factories import (
     get_owner,
     get_user,
+    MountTypeFactory,
+    PortalTypeFactory,
     TrafficControlDeviceTypeFactory,
     TrafficSignRealFactory,
 )
@@ -121,3 +129,34 @@ def test_create_traffic_sign_real_3d_location():
     assert form.is_valid()
     instance = form.save()
     assert instance.location == Point(MIN_X + 10, MIN_Y + 10, 20, srid=settings.SRID)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("form_class", (MountPlanModelForm, MountRealModelForm))
+@pytest.mark.parametrize(
+    ("mount_type_code", "expected_valid"),
+    ((PORTAL_MOUNT_TYPE_CODE, True), ("WALL", False), (None, False)),
+    ids=("portal", "other_mount_type", "no_mount_type"),
+)
+def test_mount_form_allows_portal_type_only_on_portal(
+    form_class: type[ModelForm], mount_type_code: str | None, expected_valid: bool
+) -> None:
+    """The admin form reports a portal type on a mount that is not a portal as a `portal_type` field error."""
+    user = get_user()
+    data = {
+        "location": Point(MIN_X + 10, MIN_Y + 10, 0.0, srid=settings.SRID),
+        "z_coord": 0,
+        "created_by": user.id,
+        "updated_by": user.id,
+        "owner": get_owner().pk,
+        "lifecycle": Lifecycle.ACTIVE,
+        "portal_type": PortalTypeFactory().pk,
+    }
+    if mount_type_code:
+        data["mount_type"] = MountTypeFactory(code=mount_type_code).pk
+
+    form = form_class(data=data)
+
+    assert form.is_valid() is expected_valid
+    if not expected_valid:
+        assert form.errors == {"portal_type": ["Portal type can only be set when the mount type is Portal."]}

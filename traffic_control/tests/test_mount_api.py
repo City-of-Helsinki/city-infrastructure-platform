@@ -4,11 +4,12 @@ import json
 import pytest
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.test import APIClient
 from rest_framework_gis.fields import GeoJsonDict
 
 from traffic_control.enums import Condition, InstallationStatus, Lifecycle
-from traffic_control.models import MountPlan, MountReal, MountType
-from traffic_control.models.mount import LocationSpecifier
+from traffic_control.models import MountPlan, MountReal, MountType, Owner
+from traffic_control.models.mount import LocationSpecifier, PORTAL_MOUNT_TYPE_CODE
 from traffic_control.tests.api_utils import do_filtering_test, do_illegal_geometry_test
 from traffic_control.tests.factories import (
     add_mount_real_operation,
@@ -20,6 +21,7 @@ from traffic_control.tests.factories import (
     MountRealFactory,
     OwnerFactory,
     PlanFactory,
+    PortalTypeFactory,
 )
 from traffic_control.tests.test_base_api import (
     illegal_test_point,
@@ -30,6 +32,7 @@ from traffic_control.tests.test_base_api import (
     test_point,
 )
 from traffic_control.tests.utils import MIN_X, MIN_Y
+from users.models import User
 
 # ==============================================================================
 # Fixtures for API tests
@@ -710,3 +713,205 @@ def test__mount_real_operation__anonymous_user(method, expected_status, view_typ
     assert mount.operations.all().count() == 1
     assert mount.operations.all().first().operation_date == datetime.date(2020, 1, 1)
     assert response.status_code == expected_status
+
+
+# ==============================================================================
+# Portal type validation Tests
+# ==============================================================================
+
+PORTAL_TYPE_ERROR = "Portal type can only be set when the mount type is Portal."
+MOUNT_LIST_CASES = (("v1:mountplan-list", MountPlan), ("v1:mountreal-list", MountReal))
+MOUNT_DETAIL_CASES = (("v1:mountplan-detail", MountPlanFactory), ("v1:mountreal-detail", MountRealFactory))
+MountFactory = type[MountPlanFactory] | type[MountRealFactory]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("list_url_name", "model"), MOUNT_LIST_CASES)
+@pytest.mark.parametrize("has_mount_type", (True, False), ids=("other_mount_type", "no_mount_type"))
+def test_create_mount_with_portal_type_on_non_portal_is_rejected(
+    admin_api_client: APIClient,
+    test_mount_type_2: MountType,
+    test_owner: Owner,
+    list_url_name: str,
+    model: type[MountPlan] | type[MountReal],
+    has_mount_type: bool,
+) -> None:
+    """
+    Ensure a mount with a portal type cannot be created unless its mount type is the portal one.
+    """
+    data = {
+        "location": test_point.ewkt,
+        "lifecycle": Lifecycle.ACTIVE.value,
+        "owner": test_owner.pk,
+        "portal_type": PortalTypeFactory().pk,
+    }
+    if has_mount_type:
+        data["mount_type"] = test_mount_type_2.pk
+
+    response = admin_api_client.post(reverse(list_url_name), data, format="json")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {"portal_type": [PORTAL_TYPE_ERROR]}
+    assert model.objects.count() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("list_url_name", "model"), MOUNT_LIST_CASES)
+def test_create_portal_mount_with_portal_type(
+    admin_api_client: APIClient,
+    test_mount_type: MountType,
+    test_owner: Owner,
+    list_url_name: str,
+    model: type[MountPlan] | type[MountReal],
+) -> None:
+    """
+    Ensure a portal can be created with a portal type.
+    """
+    portal_type = PortalTypeFactory()
+    data = {
+        "mount_type": test_mount_type.pk,
+        "location": test_point.ewkt,
+        "lifecycle": Lifecycle.ACTIVE.value,
+        "owner": test_owner.pk,
+        "portal_type": portal_type.pk,
+    }
+
+    response = admin_api_client.post(reverse(list_url_name), data, format="json")
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert model.objects.get().portal_type == portal_type
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("detail_url_name", "factory_class"), MOUNT_DETAIL_CASES)
+def test_update_mount_portal_type_on_non_portal_is_rejected(
+    admin_api_client: APIClient, test_mount_type_2: MountType, detail_url_name: str, factory_class: MountFactory
+) -> None:
+    """
+    Ensure a portal type cannot be set on an existing mount whose mount type is not the portal one.
+    """
+    mount = factory_class(mount_type=test_mount_type_2)
+
+    response = admin_api_client.patch(
+        reverse(detail_url_name, kwargs={"pk": mount.id}),
+        {"portal_type": PortalTypeFactory().pk},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {"portal_type": [PORTAL_TYPE_ERROR]}
+    mount.refresh_from_db()
+    assert mount.portal_type is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("detail_url_name", "factory_class"), MOUNT_DETAIL_CASES)
+def test_update_portal_mount_type_to_other_while_portal_type_is_set_is_rejected(
+    admin_api_client: APIClient, test_mount_type_2: MountType, detail_url_name: str, factory_class: MountFactory
+) -> None:
+    """
+    Ensure the mount type of a portal that has a portal type cannot be changed to another mount type.
+    """
+    mount = factory_class(portal=True)
+
+    response = admin_api_client.patch(
+        reverse(detail_url_name, kwargs={"pk": mount.id}),
+        {"mount_type": test_mount_type_2.pk},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {"portal_type": [PORTAL_TYPE_ERROR]}
+    mount.refresh_from_db()
+    assert mount.mount_type.code == PORTAL_MOUNT_TYPE_CODE
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("detail_url_name", "factory_class"), MOUNT_DETAIL_CASES)
+def test_delete_mount_breaking_portal_type_rule(
+    admin_api_client: APIClient,
+    admin_user: User,
+    test_mount_type_2: MountType,
+    detail_url_name: str,
+    factory_class: MountFactory,
+) -> None:
+    """
+    Ensure a mount that has a portal type without being a portal, as the rows from before the rule, can be deleted.
+    """
+    mount = _create_mount_breaking_portal_type_rule(factory_class, test_mount_type_2)
+
+    response = admin_api_client.delete(reverse(detail_url_name, kwargs={"pk": mount.id}))
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+    mount.refresh_from_db()
+    assert not mount.is_active
+    assert mount.deleted_by == admin_user
+    assert mount.deleted_at is not None
+    assert mount.portal_type is not None
+
+
+def _create_mount_breaking_portal_type_rule(
+    factory_class: MountFactory, mount_type: MountType
+) -> MountPlan | MountReal:
+    """Create a mount that has a portal type without being a portal, as the rows from before the rule.
+
+    Args:
+        factory_class (MountFactory): The factory of the mount to create.
+        mount_type (MountType): A mount type that is not the portal one.
+
+    Returns:
+        MountPlan | MountReal: The mount that breaks the rule in the database.
+    """
+    mount = factory_class(portal=True)
+    # update() skips the model validation
+    type(mount).objects.filter(pk=mount.pk).update(mount_type=mount_type)
+    mount.refresh_from_db()
+    return mount
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("detail_url_name", "factory_class"), MOUNT_DETAIL_CASES)
+def test_update_other_field_of_mount_breaking_portal_type_rule_is_rejected(
+    admin_api_client: APIClient, test_mount_type_2: MountType, detail_url_name: str, factory_class: MountFactory
+) -> None:
+    """
+    Ensure a mount that breaks the rule cannot be edited before it is fixed, even when the edit is of another field.
+    """
+    mount = _create_mount_breaking_portal_type_rule(factory_class, test_mount_type_2)
+
+    response = admin_api_client.patch(reverse(detail_url_name, kwargs={"pk": mount.id}), {"txt": "new"}, format="json")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {"portal_type": [PORTAL_TYPE_ERROR]}
+    mount.refresh_from_db()
+    assert mount.txt == ""
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("detail_url_name", "factory_class"), MOUNT_DETAIL_CASES)
+@pytest.mark.parametrize("fix", ("clear_portal_type", "change_mount_type_to_portal"))
+def test_update_mount_breaking_portal_type_rule_with_fix(
+    admin_api_client: APIClient,
+    test_mount_type: MountType,
+    test_mount_type_2: MountType,
+    detail_url_name: str,
+    factory_class: MountFactory,
+    fix: str,
+) -> None:
+    """
+    Ensure a mount that breaks the rule can be edited when the same request fixes it, in either of the two ways.
+    """
+    mount = _create_mount_breaking_portal_type_rule(factory_class, test_mount_type_2)
+    data = {"txt": "new"}
+    if fix == "clear_portal_type":
+        data["portal_type"] = None
+    else:
+        data["mount_type"] = test_mount_type.pk
+
+    response = admin_api_client.patch(reverse(detail_url_name, kwargs={"pk": mount.id}), data, format="json")
+
+    assert response.status_code == status.HTTP_200_OK
+    mount.refresh_from_db()
+    assert mount.txt == "new"
+    assert (mount.portal_type is None) is (fix == "clear_portal_type")
+    assert (mount.mount_type == test_mount_type) is (fix == "change_mount_type_to_portal")

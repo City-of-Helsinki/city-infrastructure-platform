@@ -1,7 +1,10 @@
 import uuid
+from typing import Any
 
 from django.conf import settings
 from django.contrib.gis.db import models
+from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from enumfields import EnumIntegerField
 
@@ -24,6 +27,13 @@ from traffic_control.mixins.models import (
 from traffic_control.models.common import OperationBase, OperationType, VERBOSE_NAME_NEW, VERBOSE_NAME_OLD
 from traffic_control.models.plan import Plan
 from traffic_control.models.utils import order_queryset_by_z_coord_desc
+
+# The mount type code that marks a mount as a portal. Mount types are rows in the database,
+# so this code is the only way to recognize the portal one.
+PORTAL_MOUNT_TYPE_CODE = "PORTAL"
+
+# The names that select the fields of the portal type rule in save(update_fields=...).
+PORTAL_TYPE_RULE_FIELDS = frozenset({"mount_type", "mount_type_id", "portal_type", "portal_type_id"})
 
 
 class LocationSpecifier(models.IntegerChoices):
@@ -196,6 +206,73 @@ class AbstractMount(
     def centroid_location(self):
         """This always forces 3d geometry"""
         return get_3d_geometry(self.location.centroid, 0.0)
+
+    def is_portal(self) -> bool:
+        """Check whether the mount type of this mount is the portal one.
+
+        Returns:
+            bool: True when the mount has a mount type with the portal code.
+        """
+        return self.mount_type_id is not None and self.mount_type.code == PORTAL_MOUNT_TYPE_CODE
+
+    def validate_portal_type(self) -> None:
+        """Validate that only a portal mount has a portal type.
+
+        The rule is enforced both in ``clean()``, so that the Django admin renders it as an
+        inline field error, and in ``save()``, so that code paths which never call
+        ``full_clean()`` (REST API serializers, the admin import, ``objects.create()``) keep the guard.
+        Bulk writes such as ``bulk_update()`` and ``update()`` skip both, as in the StreetScan importers.
+
+        Raises:
+            ValidationError: If a portal type is set and the mount type is missing or not the
+                portal one, keyed to the ``portal_type`` field so that it is rendered inline in forms.
+        """
+        if self.portal_type_id is not None and not self.is_portal():
+            raise ValidationError(
+                {
+                    "portal_type": ValidationError(
+                        _("Portal type can only be set when the mount type is Portal."),
+                        code="portal_type_not_allowed",
+                    )
+                }
+            )
+
+    def clean(self) -> None:
+        """Run model validation, including the portal type check."""
+        super().clean()
+        self.validate_portal_type()
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Save the instance after validating the portal type.
+
+        A save that is limited with ``update_fields`` to other fields cannot change the outcome of the
+        rule, so it is not validated. This keeps a mount that already breaks the rule soft deletable.
+
+        Args:
+            *args (Any): Positional arguments forwarded to the parent save().
+            **kwargs (Any): Keyword arguments forwarded to the parent save().
+        """
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            # Read the names once, as an iterator would be empty by the time Django reads it
+            update_fields = kwargs["update_fields"] = frozenset(update_fields)
+        if update_fields is None or PORTAL_TYPE_RULE_FIELDS.intersection(update_fields):
+            self.validate_portal_type()
+        super().save(*args, **kwargs)
+
+    def soft_delete(self, user: object) -> None:
+        """Soft delete the mount, also when it breaks the portal type rule.
+
+        Only the soft delete fields and ``updated_at`` are saved, so the portal type is not validated.
+        A mount that already breaks the rule could otherwise not be deleted without fixing it first.
+
+        Args:
+            user (object): The user who soft deletes the mount.
+        """
+        self.is_active = False
+        self.deleted_at = timezone.now()
+        self.deleted_by = user
+        self.save(update_fields=["is_active", "deleted_at", "deleted_by", "updated_at"])
 
 
 class MountPlan(UpdatePlanLocationMixin, ReplaceableDevicePlanMixin, AbstractMount):

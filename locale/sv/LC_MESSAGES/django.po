@@ -2768,6 +2768,10 @@ msgstr "Portalstruktur"
 msgid "Portal type"
 msgstr "Portaltyp"
 
+# AI translation - needs human review
+msgid "Portal type can only be set when the mount type is Portal."
+msgstr "Portaltyp kan endast anges när monteringstypen är Portal."
+
 msgid "Portal types"
 msgstr "Portaltyper"
 
