@@ -269,6 +269,10 @@ total. The rest mostly pair closely related codes, e.g. `3732` → `C39` (19), `
 (12) and `p` variants such as `C39p` → `C39`. These may be gaps in the device type table's `code` ↔ `legacy_code`
 links rather than wrong links, which is a question for the traffic sign experts.
 
+A check for a clearly closer real (one the matcher would pick with high confidence, at least 2 m closer to the plan
+than the linked real) was tried and left out: 4,261 of the 4,303 links have their real within 2 m of the plan, and
+only one link had such a real, already flagged as `mount_mismatch`.
+
 ## Scope
 
 This ticket delivers the tool. The tiers and their distance limits are defaults backed by the simulations above;
