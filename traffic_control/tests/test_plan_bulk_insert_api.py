@@ -268,6 +268,27 @@ def test_plan_bulk_insert_success(
 
 
 @pytest.mark.django_db
+def test_plan_bulk_insert_sets_creator(
+    admin_client, admin_user, additional_sign_device_type, signpost_sign_device_type, traffic_sign_device_type, owner
+):
+    response = _post_insert_plan_bulk(
+        admin_client,
+        additional_sign_plans=[
+            additional_sign_plan_payload(device_type=additional_sign_device_type.pk, owner=owner.pk)
+        ],
+        mount_plans=[mount_plan_payload(owner=owner.pk)],
+        plan=plan_payload(),
+        signpost_plans=[signpost_plan_payload(device_type=signpost_sign_device_type.pk, owner=owner.pk)],
+        traffic_sign_plans=[traffic_sign_plan_payload(device_type=traffic_sign_device_type.pk, owner=owner.pk)],
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    for model in (AdditionalSignPlan, MountPlan, Plan, SignpostPlan, TrafficSignPlan):
+        instance = model.objects.get()
+        assert (instance.created_by, instance.updated_by) == (admin_user, admin_user), model.__name__
+
+
+@pytest.mark.django_db
 def test_plan_bulk_insert_is_atomic(
     admin_client, additional_sign_device_type, signpost_sign_device_type, traffic_sign_device_type, owner
 ):

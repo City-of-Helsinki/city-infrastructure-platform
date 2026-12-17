@@ -512,7 +512,7 @@ CITYINFRA_MAXIMUM_RESULTS_PER_PAGE = env("CITYINFRA_MAXIMUM_RESULTS_PER_PAGE")
 # Django REST Framework
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "helusers.oidc.ApiTokenAuthentication",
+        "drf_custom_auth.authentication.AuditLoggedApiTokenAuthentication",
         "drf_custom_auth.authentication.LastApiUseTokenAuthentication",
         "drf_custom_auth.authentication.LastApiUseBasicAuthentication",
         "rest_framework.authentication.SessionAuthentication",
