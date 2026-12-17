@@ -83,6 +83,15 @@ class UserFactory(factory.django.DjangoModelFactory):
     bypass_operational_area = False
 
 
+class TokenFactory(factory.django.DjangoModelFactory):
+    """Creates a DRF authentication token for a user."""
+
+    class Meta:
+        model = Token
+
+    user = factory.SubFactory(UserFactory)
+
+
 class UserDeactivationStatusFactory(factory.django.DjangoModelFactory):
     """Creates the deactivation status of an inactive user, deactivated now."""
 
