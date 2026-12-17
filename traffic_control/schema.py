@@ -85,7 +85,7 @@ def process_enum_values(generator, request, public, result):
 
 
 class ApiTokenAuthenticationScheme(OpenApiAuthenticationExtension):
-    target_class = "helusers.oidc.ApiTokenAuthentication"
+    target_class = "drf_custom_auth.authentication.AuditLoggedApiTokenAuthentication"
     name = "jwtAuth"
 
     def get_security_definition(self, auto_schema):

@@ -365,7 +365,7 @@ class BulkPlanInputSerializer(serializers.Serializer):
     def _create_serialize_object(
         self, *, object_serializer: serializers.ModelSerializer, object_data: dict, created_objects_by_pk: dict
     ):
-        """Resolve dependency fields for a given object and instance the object."""
+        """Resolve dependency fields for a given object and create it with the request's user as its creator."""
         # NOTE (2026-06-25 thiago)
         # Because django-rest-framework's object existence validation has been bypassed, we have to explicitly resolve
         # the FK references into objects ourselves
@@ -383,7 +383,8 @@ class BulkPlanInputSerializer(serializers.Serializer):
         if dependency_errors:
             raise serializers.ValidationError(detail=dependency_errors)
 
-        return object_serializer.create(object_data)
+        user = self.context["request"].user
+        return object_serializer.create({**object_data, "created_by": user, "updated_by": user})
 
     def _stub_errors_map(self, validated_data):
         """Pre-allocate DRF-style error lists. Single-value fields are also treated as lists."""
