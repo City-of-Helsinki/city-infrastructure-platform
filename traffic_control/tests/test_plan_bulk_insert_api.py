@@ -22,8 +22,8 @@ from traffic_control.tests.factories import (
     SignpostPlanFactory,
     TrafficSignPlanFactory,
 )
+from traffic_control.tests.utils import DEFAULT_PLAN_ID, plan_payload
 
-DEFAULT_PLAN_ID = "00000000-0000-4000-0000-000000000000"
 DEFAULT_MOUNT_PLAN_ID = "11111111-1111-4111-1111-111111111111"
 DEFAULT_SIGNPOST_PLAN_ID = "22222222-2222-4222-2222-222222222222"
 DEFAULT_TRAFFIC_SIGN_PLAN_ID = "33333333-3333-4333-3333-333333333333"
@@ -87,18 +87,6 @@ def mount_plan_payload(
         "lifecycle": 3,
         "location": location,
         "txt": "Example mount plan for v1/plans/bulk-insert operation",
-    }
-    result.update(kwargs)
-    return result
-
-
-def plan_payload(*, request_object_id=DEFAULT_PLAN_ID, **kwargs) -> dict:
-    result = {
-        "id": request_object_id,
-        "name": "Example plan for v1/plans/bulk-insert operation",
-        "decision_id": "DEC-2026",
-        "drawing_numbers": [],
-        "derive_location": True,
     }
     result.update(kwargs)
     return result
@@ -220,7 +208,7 @@ def signpost_sign_device_type():
 
 @pytest.mark.django_db
 def test_plan_bulk_insert_success(
-    admin_client, additional_sign_device_type, signpost_sign_device_type, traffic_sign_device_type, owner
+    admin_client, admin_user, additional_sign_device_type, signpost_sign_device_type, traffic_sign_device_type, owner
 ):
     # Sanity check that our objects do not exist yet in the database
     assert not AdditionalSignPlan.objects.filter(pk=DEFAULT_ADDITIONAL_SIGN_PLAN_ID).exists()
@@ -266,23 +254,7 @@ def test_plan_bulk_insert_success(
     assert SignpostPlan.objects.filter(pk=DEFAULT_SIGNPOST_PLAN_ID).exists()
     assert TrafficSignPlan.objects.filter(pk=DEFAULT_TRAFFIC_SIGN_PLAN_ID).exists()
 
-
-@pytest.mark.django_db
-def test_plan_bulk_insert_sets_creator(
-    admin_client, admin_user, additional_sign_device_type, signpost_sign_device_type, traffic_sign_device_type, owner
-):
-    response = _post_insert_plan_bulk(
-        admin_client,
-        additional_sign_plans=[
-            additional_sign_plan_payload(device_type=additional_sign_device_type.pk, owner=owner.pk)
-        ],
-        mount_plans=[mount_plan_payload(owner=owner.pk)],
-        plan=plan_payload(),
-        signpost_plans=[signpost_plan_payload(device_type=signpost_sign_device_type.pk, owner=owner.pk)],
-        traffic_sign_plans=[traffic_sign_plan_payload(device_type=traffic_sign_device_type.pk, owner=owner.pk)],
-    )
-
-    assert response.status_code == status.HTTP_201_CREATED
+    # Check that the user who sent the request is set as the creator of every object
     for model in (AdditionalSignPlan, MountPlan, Plan, SignpostPlan, TrafficSignPlan):
         instance = model.objects.get()
         assert (instance.created_by, instance.updated_by) == (admin_user, admin_user), model.__name__

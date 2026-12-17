@@ -1,6 +1,5 @@
 """Tests for custom DRF authentication classes that update last_api_use."""
 
-import base64
 from unittest.mock import patch
 
 import pytest
@@ -10,34 +9,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.test import APIRequestFactory
 
 from drf_custom_auth.authentication import LastApiUseBasicAuthentication, LastApiUseTokenAuthentication
-from traffic_control.tests.factories import UserFactory
-
-
-def _basic_auth_header(username: str, password: str) -> str:
-    """Build a Basic auth Authorization header value.
-
-    Args:
-        username (str): The username to encode.
-        password (str): The password to encode.
-
-    Returns:
-        str: A Basic auth header value, e.g. 'Basic dXNlcjpwYXNz'.
-    """
-    credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
-    return f"Basic {credentials}"
-
-
-@pytest.fixture
-def user():
-    """Create a test user with a known password.
-
-    Returns:
-        User: A saved User instance with password 'testpass123'.
-    """
-    u = UserFactory(username="authtest_user", email="authtest@example.com")
-    u.set_password("testpass123")
-    u.save()
-    return u
+from drf_custom_auth.tests.utils import basic_auth_header, USER_PASSWORD
 
 
 @pytest.fixture
@@ -60,7 +32,7 @@ def test_basic_auth_success_updates_last_api_use(user, factory):
     """Successful basic auth sets last_api_use to today."""
     assert user.last_api_use is None
 
-    request = factory.get("/", HTTP_AUTHORIZATION=_basic_auth_header("authtest_user", "testpass123"))
+    request = factory.get("/", HTTP_AUTHORIZATION=basic_auth_header("authtest_user", USER_PASSWORD))
     auth = LastApiUseBasicAuthentication()
     result = auth.authenticate(request)
 
@@ -73,7 +45,7 @@ def test_basic_auth_success_updates_last_api_use(user, factory):
 @pytest.mark.django_db
 def test_basic_auth_failed_does_not_update_last_api_use(user, factory):
     """Failed basic auth (wrong password) does not update last_api_use."""
-    request = factory.get("/", HTTP_AUTHORIZATION=_basic_auth_header("authtest_user", "wrongpassword"))
+    request = factory.get("/", HTTP_AUTHORIZATION=basic_auth_header("authtest_user", "wrongpassword"))
     auth = LastApiUseBasicAuthentication()
 
     with pytest.raises(AuthenticationFailed):
@@ -99,7 +71,7 @@ def test_basic_auth_no_db_write_when_already_today(user, factory):
     user.last_api_use = today
     user.save(update_fields=["last_api_use"])
 
-    request = factory.get("/", HTTP_AUTHORIZATION=_basic_auth_header("authtest_user", "testpass123"))
+    request = factory.get("/", HTTP_AUTHORIZATION=basic_auth_header("authtest_user", USER_PASSWORD))
     auth = LastApiUseBasicAuthentication()
 
     with patch("drf_custom_auth.authentication.User.objects") as mock_objects:

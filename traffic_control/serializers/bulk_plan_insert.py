@@ -1,7 +1,7 @@
 import graphlib
 from collections import defaultdict
 
-from django.db import transaction
+from django.db import models, transaction
 from rest_framework import serializers
 from rest_framework.settings import api_settings
 
@@ -265,6 +265,11 @@ DEPENDENCY_ID_FIELDS = {"plan", "mount_plan", "parent", "signpost_plan"}
 
 
 class BulkPlanInputSerializer(serializers.Serializer):
+    """Creates a plan and its device plans in one request.
+
+    The serializer context must contain the request, because its user is set as the creator of the created objects.
+    """
+
     additional_sign_plans = BulkPlanInputSerializerAdditionalSignPlanItem(many=True, required=False, default=list)
     mount_plans = BulkPlanInputSerializerMountPlanItem(many=True, required=False, default=list)
     plan = BulkPlanInputSerializerPlanItem(many=False, required=True)
@@ -364,8 +369,20 @@ class BulkPlanInputSerializer(serializers.Serializer):
 
     def _create_serialize_object(
         self, *, object_serializer: serializers.ModelSerializer, object_data: dict, created_objects_by_pk: dict
-    ):
-        """Resolve dependency fields for a given object and create it with the request's user as its creator."""
+    ) -> models.Model:
+        """Resolve dependency fields for a given object and create it with the request's user as its creator.
+
+        Args:
+            object_serializer (serializers.ModelSerializer): Serializer of the object's type.
+            object_data (dict): Validated data of the object. Its dependency IDs are replaced with objects.
+            created_objects_by_pk (dict): Objects created earlier in this request, by primary key.
+
+        Returns:
+            models.Model: The created object.
+
+        Raises:
+            serializers.ValidationError: If a dependency was not created by this request.
+        """
         # NOTE (2026-06-25 thiago)
         # Because django-rest-framework's object existence validation has been bypassed, we have to explicitly resolve
         # the FK references into objects ourselves
