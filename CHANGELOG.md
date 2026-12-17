@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.56.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.55.0...city-infrastructure-platform-v1.56.0) (2026-12-17)
+
+
+### Features
+
+* Add helper scripts for git worktrees with own databases ([8273ad1](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/8273ad1624456f61d9174bb1fd779b8348b149b2))
+* Add read-only API endpoint for device type tags ([b6c8305](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/b6c83059ac09d13e686345eb6bf0c9d2b69e0e18))
+
 ## [1.55.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.54.0...city-infrastructure-platform-v1.55.0) (2026-12-14)
 
 
