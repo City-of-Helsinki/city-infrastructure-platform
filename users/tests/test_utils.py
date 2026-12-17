@@ -17,6 +17,11 @@ def test_get_system_user_is_not_activated_and_not_staff():
     assert user.is_staff is False
 
 
+@pytest.mark.django_db
+def test_system_user_is_shown_by_username():
+    assert str(get_system_user()) == "system"
+
+
 @pytest.mark.parametrize(
     "value, expected",
     [

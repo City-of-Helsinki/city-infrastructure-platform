@@ -276,17 +276,17 @@ class User(AbstractUser):
     # NOTE (2026-02-17 thiago) declare field dependencies so suggest_queryset_optimizations can introspect this
     @requires_fields("username", "email", "first_name", "last_name", "anonymized_at")
     def __str__(self) -> str:
-        """Returns the user's name and email, or the username of an anonymized user.
+        """Returns the user's name and email, or the username if the user has neither or is anonymized.
 
-        An anonymized user has no name or email left, so without the username it would show as an empty string,
-        for example as the creator of a traffic sign.
+        An anonymized user and the system user have no name or email, so without the username they would show as an
+        empty string, for example as the creator of a traffic sign or the actor of an audit log entry.
 
         Returns:
             str: Description of the user.
         """
         if self.is_anonymized:
             return self.username
-        return super().__str__()
+        return super().__str__() or self.username
 
 
 class UserDeactivationStatus(models.Model):
