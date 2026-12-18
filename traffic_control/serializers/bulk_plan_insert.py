@@ -408,8 +408,9 @@ class BulkPlanInputSerializer(serializers.Serializer):
             error (Exception): The error raised while creating the object.
 
         Returns:
-            Any: The errors of a validation error as they are, keyed by field for a dict of errors.
-                Any other error as its text under the non-field errors key.
+            Any: The errors of a validation error: keyed by field when it holds a dict of errors, and under
+                the non-field errors key when a Django validation error holds only messages. Any other error
+                as its text under the non-field errors key.
         """
         if isinstance(error, DjangoValidationError):
             # Raised by model validation in save(); keep its errors keyed by field

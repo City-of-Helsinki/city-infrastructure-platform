@@ -1,9 +1,10 @@
 import json
 
 import pytest
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import Client
 from django.urls import reverse
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.settings import api_settings
 
 from traffic_control.enums import DeviceTypeTargetModel
@@ -17,6 +18,7 @@ from traffic_control.models import (
     TrafficSignPlan,
 )
 from traffic_control.models.mount import PORTAL_MOUNT_TYPE_CODE
+from traffic_control.serializers.bulk_plan_insert import BulkPlanInputSerializer
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
     MountPlanFactory,
@@ -625,3 +627,19 @@ def test_plan_bulk_insert_accepts_portal_type_on_portal_mount_plan(admin_client:
 
     assert response.status_code == status.HTTP_201_CREATED
     assert MountPlan.objects.get().portal_type == portal_type
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    (
+        (DjangoValidationError({"portal_type": ["Not allowed."]}), {"portal_type": ["Not allowed."]}),
+        (DjangoValidationError("Not allowed."), {NON_FIELD_ERRORS: ["Not allowed."]}),
+        (DjangoValidationError(["First.", "Second."]), {NON_FIELD_ERRORS: ["First.", "Second."]}),
+        (serializers.ValidationError({"owner": ["Unknown owner."]}), {"owner": ["Unknown owner."]}),
+        (ValueError("Something broke."), {NON_FIELD_ERRORS: ["Something broke."]}),
+    ),
+    ids=("django_field_errors", "django_message", "django_messages", "drf_validation_error", "other_error"),
+)
+def test_bulk_plan_insert_get_error_detail(error: Exception, expected: dict[str, list[str]]) -> None:
+    """Validation errors keep their own errors, and any other error is reported as its text."""
+    assert BulkPlanInputSerializer._get_error_detail(error) == expected
