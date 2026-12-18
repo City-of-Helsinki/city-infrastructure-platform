@@ -167,6 +167,10 @@ def test__mount__allows_portal_without_portal_type(factory_class: type[DjangoMod
     mount.clean()
     mount.save()
 
+    mount.refresh_from_db()
+    assert mount.mount_type.code == PORTAL_MOUNT_TYPE_CODE
+    assert mount.portal_type is None
+
 
 def _break_portal_type_rule(mount: MountPlan | MountReal, mount_type: MountType) -> None:
     """Make a saved portal break the rule in the database, as the rows from before the rule do.
