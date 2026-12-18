@@ -69,7 +69,7 @@ Plan direction cannot be used: almost all plans have direction 0 or none.
 
 | Tier | Meant for | Rule |
 |---|---|---|
-| high | Linking without review | `gap_3d_plus_5` + `as_match` + `mutual_nearest`, or `gap_3d_plus_5` + `mutual_nearest` with d < 5 m |
+| high | Linking without review | `gap_3d_plus_5` + `mutual_nearest` with d < 5 m |
 | medium | Manual review | `gap_3d_plus_5` + `mutual_nearest` with d < 10 m |
 | low | Not to be linked | Has candidates, but fails the above |
 | none | Nothing to link | No candidate within 105 m |
@@ -82,6 +82,13 @@ CSV). The limits come from the production results below. The simulations counted
 
 Every plan is matched on its own. Copies of the same plan from repeated imports, as in the test environment's data,
 compete for the same real, fail `mutual_nearest` and get low, so they are not linked. Production has no such copies.
+
+A copy of a plan that already has a real is not caught: reals linked to other plans are not candidates, so the gap
+check does not see them, and `mutual_nearest` only looks at unlinked plans. The unlinked copy then gets a nearby
+unlinked real of the same sign. On production data (2026-12-09), this gives 2 high and 7 medium matches whose plan
+lies within 1 m of a plan with the same sign that already has a real. Counting all reals linked to other plans in the
+gap check was tried and left out: it would also turn 129 high and 36 medium matches to low where the other plan
+stands next to its own real and the plan next to the picked one, i.e. two plans for two signs.
 
 ## How precision is estimated
 
@@ -129,7 +136,7 @@ Every pick is a wrong link. Of 4,303 plans, 1,321 have no candidate at all.
 
 | Tier | Wrong picks | Rate |
 |---|---|---|
-| high | 61 (34 under 2 m, 21 at 2–5 m, 6 at 5–25 m through `as_match`) | 1.4% |
+| high | 61 (34 under 2 m, 21 at 2–5 m, 6 at 5–25 m through `as_match`, see below) | 1.4% |
 | medium | 43 | 1.0% |
 
 Not all of these picks are really wrong. The 61 high picks, classified by comparing the picked real with the hidden
@@ -144,6 +151,11 @@ one:
 
 So about 29–32 picks, 0.7%, are really wrong.
 
+The simulations were run while matching additional signs (`as_match`) still gave high at any distance. That rule was
+removed: it produced the 6 high picks at 5–25 m above, while its right picks at that distance could hardly be
+measured, as 4,261 of the 4,303 linked reals are within 2 m of their plan. Those picks now get medium or low. The
+other simulation figures are unchanged.
+
 ### Match results and estimated precision
 
 About 41% of unlinked plans other than zebra crossings seem to have no real at all, about 14% are in areas with
@@ -152,19 +164,20 @@ to have no real.
 
 | Tier | Plans | Estimated wrong links | Estimated precision |
 |---|---|---|---|
-| high | 4,079 (2,339 under 2 m, 1,666 at 2–5 m, 74 further) | about 30 | about 99% |
-| medium | 573 (all 5–10 m) | up to about 45 | about 92% |
-| low | 4,593 | | not to be linked |
+| high | 4,005 (2,339 under 2 m, 1,666 at 2–5 m) | about 30 | about 99% |
+| medium | 634 (all 5–10 m) | up to about 50 | about 92% |
+| low | 4,606 | | not to be linked |
 | none | 2,830 | | nothing to link |
 
 The estimate for high: about 4,400 unlinked plans seem to have no real, and 0.7% of them get a really wrong high
 pick (about 30). Counting every pick of the hidden-real simulation as wrong gives 1.4%, about 60, and 98% precision.
-The medium estimate counts every pick as wrong, 1.0% of 4,400.
+The medium estimate counts every pick as wrong: the 43 medium picks and at most the 6 former high ones, about 1.1%
+of 4,400.
 
 The simulated picks are almost all under 2 m, while 1,666 of the unlinked high matches are at 2–5 m, where most of
 the really wrong picks were. The estimate is least certain there.
 
-So about **4,100 plans** could be linked at an estimated 99% precision. About 1,445 of them are zebra crossings:
+So about **4,000 plans** could be linked at an estimated 99% precision. About 1,445 of them are zebra crossings:
 they rarely pass `gap_min50`, because a crossing almost always has another crossing sign within 50 m, but most are
 alone within 3·d + 5 m and under 2 m from their real. Most of the remaining plans either seem to have no real or
 are ambiguous: several similar signs close together.
@@ -235,8 +248,9 @@ mount, and none of the texts are filled in. One real is the only candidate of tw
   968 of 3,881 have additional signs that differ from the plan's: the real has a plate the plan lacks (290) or the
   other way round (146), the types differ (362), or the counts differ (170). Plans and scans record additional
   signs differently, and scanned types and texts can be misread. Demoting mismatches to medium would remove about 17
-  wrong picks but push about 970 right ones to review, so mismatches are ignored. A full match is strong evidence:
-  541 correct picks, none wrong. Additional sign texts are not compared, because real texts are OCR.
+  wrong picks but push about 970 right ones to review, so mismatches are ignored. A full match picked right 541
+  times, but those picks are high anyway, and it gave the 6 wrong high picks at 5–25 m, so it does not raise the
+  confidence. Additional sign texts are not compared, because real texts are OCR.
 - **Zebra crossings** were first excluded because the right (`E1` / `5111`) and left (`E1_2` / `5112` / `511`)
   variants seemed to be mixed up. On production data, about 95% of existing zebra crossing links agree with the
   device type table. The rest point at the opposite variant, and they turned out to be **double-sided signs**: the

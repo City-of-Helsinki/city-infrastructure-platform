@@ -397,10 +397,11 @@ MEDIUM_MAX_DISTANCE = 10.0
 def confidence_tier(checks: dict[str, bool], distance: float) -> str:
     """Return the confidence of the nearest candidate being the plan's real.
 
-    ``high``, meant for linking without review: passes ``gap_3d_plus_5+as_match`` and ``mutual_nearest``, or
-    ``gap_3d_plus_5+mutual`` within 5 metres. ``medium``, meant for review: passes ``gap_3d_plus_5+mutual`` within
-    10 metres. ``low``: anything else. The limits follow the simulations of LIIK-734 on production data. Requiring
-    ``mutual_nearest`` everywhere keeps two plans from sharing a high or medium match.
+    ``high``, meant for linking without review: passes ``gap_3d_plus_5+mutual`` within 5 metres. ``medium``, meant
+    for review: passes ``gap_3d_plus_5+mutual`` within 10 metres. ``low``: anything else. The limits follow the
+    simulations of LIIK-734 on production data. Requiring ``mutual_nearest`` everywhere keeps two plans from sharing
+    a high or medium match. Matching additional signs do not raise the confidence: the simulations showed them
+    picking right only under 5 metres, and wrongly at 5-25 metres.
 
     Args:
         checks: Check name to whether it passes, see ``evaluate_checks``.
@@ -409,8 +410,6 @@ def confidence_tier(checks: dict[str, bool], distance: float) -> str:
     Returns:
         ``high``, ``medium`` or ``low``.
     """
-    if checks["gap_3d_plus_5+as_match"] and checks["mutual_nearest"]:
-        return "high"
     if checks["gap_3d_plus_5+mutual"] and distance < HIGH_MAX_DISTANCE:
         return "high"
     if checks["gap_3d_plus_5+mutual"] and distance < MEDIUM_MAX_DISTANCE:

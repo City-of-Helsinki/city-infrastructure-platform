@@ -181,20 +181,19 @@ def test_match_unlinked_plans_competing_plan_lowers_confidence():
 
 
 @pytest.mark.django_db
-def test_match_unlinked_plans_additional_sign_match_needs_mutual_nearest_for_high():
+def test_match_unlinked_plans_additional_sign_match_does_not_raise_confidence():
     device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
     additional_type = TrafficControlDeviceTypeFactory(code="H20", legacy_code="")
     real = TrafficSignRealFactory(location=_point(), device_type=device_type)
     AdditionalSignRealFactory(location=_point(), device_type=additional_type, parent=real)
-    further = get_traffic_sign_plan(location=_point(-10), device_type=device_type, source_id="100")
-    AdditionalSignPlanFactory(location=_point(-10), device_type=additional_type, parent=further)
-    closer = get_traffic_sign_plan(location=_point(1), device_type=device_type, source_id="101")
+    plan = get_traffic_sign_plan(location=_point(-7), device_type=device_type, source_id="100")
+    AdditionalSignPlanFactory(location=_point(-7), device_type=additional_type, parent=plan)
 
-    matches = {match.plan_id: match for match in match_unlinked_plans()}
+    (match,) = match_unlinked_plans()
 
-    assert matches[further.id].checks["gap_3d_plus_5+as_match"]
-    assert matches[further.id].confidence != "high"
-    assert matches[closer.id].confidence == "high"
+    assert match.checks["gap_3d_plus_5+as_match"]
+    assert match.checks["mutual_nearest"]
+    assert match.confidence == "medium"
 
 
 @pytest.mark.django_db
