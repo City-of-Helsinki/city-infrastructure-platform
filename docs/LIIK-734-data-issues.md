@@ -105,9 +105,11 @@ therefore not be used to match plans with reals.
 - **The same mount planned twice.** In 141 of 3,181 existing traffic sign links where both mounts are linked, the
   sign real's mount is linked to a different mount plan than the sign plan's mount. In 128 of them (116 pairs of
   mount plans), the two mount plans are under 1 m apart, mostly of the same mount type and from the same Liisu
-  import: the same mount planned twice, the sign plan on one copy and the mount real linked to the other. The sign
-  links themselves look right; the signs are under 2 m from their plans. The remaining 13 are listed by
-  `find_suspicious_plan_real_links`, see below.
+  import: the same mount planned twice, the sign plan on one copy and the mount real linked to the other. The
+  remaining 13 are the same: 11 on pairs of `POLE` plans 1.1–1.8 m apart, one on two `PORTAL` plans 5.9 m apart, and
+  one on a `POLE` plan 0.1 m from a real `PORTAL` whose own `PORTAL` plan is 4.9 m away. The sign links themselves
+  look right; the signs are under 2 m from their plans. `find_suspicious_plan_real_links` does not list these links,
+  because the sign plan's mount plan has no mount real to compare with.
 
 ## 7. Signpost data
 

@@ -244,7 +244,7 @@ mount, and none of the texts are filled in. One real is the only candidate of tw
   matches the plan. So zebra crossings need no special handling and are no longer excluded.
 - **Additional signs** are not linked by this work; they are only used as evidence.
 - **Existing traffic sign and mount links disagree** in 141 of 3,181 cases: the sign real's mount is linked to
-  another mount plan than the sign plan's. 128 of them are the same mount planned twice, see
+  another mount plan than the sign plan's. All of them are the same mount planned twice, see
   [the data issues](LIIK-734-data-issues.md#6-mount-data).
 
 ## Suspicious existing links
@@ -256,14 +256,14 @@ does not change any data. Reasons, in the `reasons` column:
 - `different_sign`: the real is not the plan's sign, not even through `code` ↔ `legacy_code`. If a real of the
   plan's sign stands within 1 m of the linked real, it is given as `suggested_real_id`; `suggested_real_plan_id`
   tells whether it is linked to another plan.
-- `mount_mismatch`: the plan's mount plan and the real's mount real are both linked, but not to each other. Not
-  flagged when the plan's mount plan has no mount real and the mount real's own mount plan is under 1 m away: that
-  is the same mount planned twice, a mount plan problem rather than a wrong link.
+- `mount_mismatch`: the plan's mount plan has an in-use mount real, and the real is on another mount real. A plan
+  whose mount plan has no mount real is not checked for its mount: on this data, all such disagreements were the
+  same mount planned twice, a mount plan problem rather than a wrong link.
 
 `duplicate_real_id` shows another real under 1 m away facing within 45° the same way: probably the same sign
 recorded twice. It is information only, not a reason.
 
-On production data (2026-12-09): 150 links, 120 `different_sign` and 31 `mount_mismatch` (1 with both). All 16
+On production data (2026-12-09): 137 links, 120 `different_sign` and 18 `mount_mismatch` (1 with both). All 16
 different-sign links found earlier are among them, with the same suggested real; 18 links have a suggestion in
 total. The rest mostly pair closely related codes, e.g. `3732` → `C39` (19), `3742` → `C40` (14), `3636` → `3635`
 (12) and `p` variants such as `C39p` → `C39`. These may be gaps in the device type table's `code` ↔ `legacy_code`

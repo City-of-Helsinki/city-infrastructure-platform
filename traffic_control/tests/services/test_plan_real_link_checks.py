@@ -95,7 +95,7 @@ def test_find_suspicious_links_suggestion_is_near_and_may_be_linked_to_another_p
 
 
 @pytest.mark.django_db
-def test_find_suspicious_links_flags_links_whose_mounts_are_linked_elsewhere_unless_planned_twice() -> None:
+def test_find_suspicious_links_flags_reals_on_another_mount_real_than_the_plans_mount_plan_has() -> None:
     device_type = TrafficControlDeviceTypeFactory(code="C32", legacy_code="")
 
     def link(dx: float, mount_plan: MountPlan | None, mount_real: MountReal | None) -> TrafficSignPlan:
@@ -115,28 +115,25 @@ def test_find_suspicious_links_flags_links_whose_mounts_are_linked_elsewhere_unl
     other_mount, other_mount_real = mounts(3)
     agreeing = link(0, plan_mount, plan_mount_real)
     on_other_linked_mount = link(1, plan_mount, other_mount_real)
-    unlinked_mount_plan = MountPlanFactory(location=_point(100), lifecycle=Lifecycle.ACTIVE)
-    mount_real_of_other_plan = link(100, unlinked_mount_plan, other_mount_real)
     unlinked_mount_real = MountRealFactory(location=_point(200), lifecycle=Lifecycle.ACTIVE)
-    mount_plan_with_unlinked_real = link(200, other_mount, unlinked_mount_real)
-    neither_linked = link(300, MountPlanFactory(location=_point(300), lifecycle=Lifecycle.ACTIVE), unlinked_mount_real)
+    on_unlinked_mount_real = link(200, other_mount, unlinked_mount_real)
     no_mount_real = link(400, plan_mount, None)
-    # The same mount planned twice: another mount plan 0.5 m from the one the mount real is linked to.
-    duplicate_mount_plan = MountPlanFactory(location=_point(3.5), lifecycle=Lifecycle.ACTIVE)
-    on_duplicate_mount_plan = link(500, duplicate_mount_plan, other_mount_real)
+    # The plan's mount plan has no mount real, e.g. the same mount planned twice: the mount is not checked.
+    unlinked_mount_plan = MountPlanFactory(location=_point(100), lifecycle=Lifecycle.ACTIVE)
+    on_mount_plan_without_real = link(100, unlinked_mount_plan, other_mount_real)
+    neither_linked = link(300, MountPlanFactory(location=_point(300), lifecycle=Lifecycle.ACTIVE), unlinked_mount_real)
 
     links = {link.plan_id: link for link in find_suspicious_links()}
 
-    assert set(links) == {on_other_linked_mount.id, mount_real_of_other_plan.id, mount_plan_with_unlinked_real.id}
-    assert {agreeing.id, neither_linked.id, no_mount_real.id, on_duplicate_mount_plan.id}.isdisjoint(links)
+    assert set(links) == {on_other_linked_mount.id, on_unlinked_mount_real.id}
+    assert {agreeing.id, no_mount_real.id, on_mount_plan_without_real.id, neither_linked.id}.isdisjoint(links)
     flagged = links[on_other_linked_mount.id]
     assert flagged.reasons == ["mount_mismatch"]
     assert (flagged.plan_mount_real_id, flagged.real_mount_real_id) == (plan_mount_real.id, other_mount_real.id)
     assert flagged.real_mount_plan_id == other_mount.id
     assert flagged.mount_distance == pytest.approx(3)
     assert flagged.suggested_real is None
-    assert links[mount_real_of_other_plan.id].plan_mount_real_id is None
-    assert links[mount_real_of_other_plan.id].mount_distance is None
+    assert links[on_unlinked_mount_real.id].real_mount_plan_id is None
 
 
 @pytest.mark.django_db

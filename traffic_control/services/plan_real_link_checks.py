@@ -6,11 +6,10 @@ Uses the same notion of the same sign as ``plan_real_matching``: the same device
 A link is suspicious for these reasons:
 
 - ``different_sign``: the real is not the plan's sign.
-- ``mount_mismatch``: the plan's mount plan and the real's mount real are both linked, but not to each other.
+- ``mount_mismatch``: the plan's mount plan has an in-use mount real, and the real is on another mount real.
 
-When the plan's mount plan has no mount real and the real's mount real is linked to another mount plan within
-``DUPLICATE_MOUNT_PLAN_MAX_DISTANCE``, the link is not flagged: the same mount was most likely planned twice, which is
-a problem of the mount plans rather than of the link.
+A plan whose mount plan has no mount real is not checked for its mount. On production data such links were the same
+mount planned twice, a problem of the mount plans rather than of the link.
 """
 
 from dataclasses import dataclass, field
@@ -27,7 +26,6 @@ from traffic_control.services.plan_real_matching import build_linked_device_type
 SUGGESTION_MAX_DISTANCE = 1.0
 DUPLICATE_MAX_DISTANCE = 1.0
 DUPLICATE_MAX_ANGLE = 45
-DUPLICATE_MOUNT_PLAN_MAX_DISTANCE = 1.0
 
 
 @dataclass
@@ -110,10 +108,10 @@ def find_suspicious_links() -> list[SuspiciousLink]:
         Suspicious links ordered by plan id.
     """
     linked_device_types = build_linked_device_types()
-    mount_plans = in_use(device_plan_get_current(MountPlan))
-    mount_plan_locations = dict(mount_plans.values_list("id", "location"))
     mount_real_by_plan = dict(
-        in_use(MountReal.objects).filter(mount_plan__in=mount_plans).values_list("mount_plan_id", "id")
+        in_use(MountReal.objects)
+        .filter(mount_plan__in=in_use(device_plan_get_current(MountPlan)))
+        .values_list("mount_plan_id", "id")
     )
     mount_plan_by_real = {real_id: plan_id for plan_id, real_id in mount_real_by_plan.items()}
     links = (
@@ -161,12 +159,8 @@ def find_suspicious_links() -> list[SuspiciousLink]:
         reasons = []
         if real_type_id not in plan_type_ids:
             reasons.append("different_sign")
-        if plan_mount_id and real_mount_id and plan_mount_real_id != real_mount_id:
-            if plan_mount_real_id or (
-                real_mount_plan_id
-                and not _same_spot(mount_plan_locations.get(plan_mount_id), mount_plan_locations[real_mount_plan_id])
-            ):
-                reasons.append("mount_mismatch")
+        if plan_mount_real_id and real_mount_id and plan_mount_real_id != real_mount_id:
+            reasons.append("mount_mismatch")
         if not reasons:
             continue
         real_type_ids = linked_device_types.get(real_type_id, frozenset({real_type_id}))
@@ -194,19 +188,6 @@ def find_suspicious_links() -> list[SuspiciousLink]:
         )
     _add_mount_distances(suspicious)
     return suspicious
-
-
-def _same_spot(first: Point | None, second: Point) -> bool:
-    """Tell whether two mount plans are within ``DUPLICATE_MOUNT_PLAN_MAX_DISTANCE`` of each other.
-
-    Args:
-        first: Location of the first mount plan, or None if it is not in use.
-        second: Location of the second mount plan.
-
-    Returns:
-        True if they are that close. Locations that are not points are compared by their centroid.
-    """
-    return first is not None and first.centroid.distance(second.centroid) < DUPLICATE_MOUNT_PLAN_MAX_DISTANCE
 
 
 def _add_mount_distances(links: list[SuspiciousLink]) -> None:
