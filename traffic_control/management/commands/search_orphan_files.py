@@ -17,8 +17,9 @@ from traffic_control.services.import_attachments import STAGING_ROOT
 DEFAULT_STORAGE_ALIAS = "default"
 ICON_STORAGE_ALIAS = "icons"
 
-SVG_PATTERN = re.compile(r"^icons/(?P<model>\w+)/svg/(?P<filename>[^/]+)\.svg$")
-PNG_PATTERN = re.compile(r"^icons/(?P<model>\w+)/png/(?P<size>\d+)/(?P<filename>[^/]+)\.png$")
+# Anchored with \Z, because $ would also accept a name that ends in a newline
+SVG_PATTERN = re.compile(r"^icons/(?P<model>\w+)/svg/(?P<filename>[^/]+)\.svg\Z")
+PNG_PATTERN = re.compile(r"^icons/(?P<model>\w+)/png/(?P<size>\d+)/(?P<filename>[^/]+)\.png\Z")
 
 
 @dataclass
@@ -163,6 +164,23 @@ def _get_db_svg_reference_map() -> dict[str, list[FileReference]]:
     return reference_map
 
 
+def _normalize_name(name: str) -> str:
+    """Return the name under which a storage looks up a file that a database row refers to.
+
+    The Azure storage normalizes the path and strips dots and slashes from both ends of a name before it reads or
+    writes a blob, so a row whose file is ``folder/report.`` uses the blob ``folder/report``. Comparing the names
+    as they are would call that blob an orphan.
+
+    Args:
+        name (str): File name as stored in the database.
+
+    Returns:
+        str: The normalized name.
+    """
+    # Backslashes first: turning them into slashes can create doubled slashes and dot segments to clean up
+    return posixpath.normpath(name.replace("\\", "/")).strip("./")
+
+
 def analyze_default_storage_utilization(log_function: Callable = print) -> AttachmentAnalysis:
     # Scan storage for files. Attachment files that are staged for an ongoing admin import are
     # transient and intentionally not referenced by the database, so they are left out entirely.
@@ -176,7 +194,10 @@ def analyze_default_storage_utilization(log_function: Callable = print) -> Attac
 
     # Evaluate the relevant sets of expected, orphan, dangling attachments
     expected_attachments = {f for f in default_storage_files if _get_file_prefix(f) in attachment_expected_prefixes}
-    orphan_attachments = expected_attachments - db_attachment_references
+    # A reference is compared also in the form the storage looks it up in, so that a file whose row spells its
+    # name differently is not taken for an orphan
+    normalized_references = {_normalize_name(reference) for reference in db_attachment_references}
+    orphan_attachments = expected_attachments - db_attachment_references - normalized_references
     dangling_attachments = db_attachment_references - default_storage_files
 
     # Map dangling references to their specific database locations
@@ -214,6 +235,24 @@ def _get_expected_svg(png_filename: str) -> str:
     return f"icons/{groups['model']}/svg/{groups['filename']}.svg"
 
 
+def _get_png_name(svg_filename: str, size: int | str) -> str:
+    """Return the name of the PNG icon that is generated from an SVG icon.
+
+    Follows the naming of ``generate_pngs_on_svg_save``, which replaces every ``.svg`` in the file name and not only
+    the extension.
+
+    Args:
+        svg_filename (str): Name of an SVG icon in the icon storage.
+        size (int | str): Size of the PNG icon.
+
+    Returns:
+        str: Name of the PNG icon in the icon storage.
+    """
+    groups = SVG_PATTERN.match(svg_filename).groupdict()
+    png_file_name = f"{groups['filename']}.svg".replace(".svg", ".png")
+    return f"icons/{groups['model']}/png/{size}/{png_file_name}"
+
+
 def _get_missing_png_sizes(svg_filename: str, storage_pngs: set[str]) -> list[str]:
     """Return the PNG sizes that have not been generated for an SVG icon.
 
@@ -224,12 +263,23 @@ def _get_missing_png_sizes(svg_filename: str, storage_pngs: set[str]) -> list[st
     Returns:
         list[str]: The missing sizes.
     """
-    groups = SVG_PATTERN.match(svg_filename).groupdict()
-    return [
-        str(size)
-        for size in settings.PNG_ICON_SIZES
-        if f"icons/{groups['model']}/png/{size}/{groups['filename']}.png" not in storage_pngs
-    ]
+    return [str(size) for size in settings.PNG_ICON_SIZES if _get_png_name(svg_filename, size) not in storage_pngs]
+
+
+def _is_icon(pattern: re.Pattern, filename: str) -> bool:
+    """Tell whether a file is an icon in a directory that one of the icon models uploads to.
+
+    Icon-like files elsewhere in the storage don't belong to any model, so they are treated as odd files.
+
+    Args:
+        pattern (re.Pattern): ``SVG_PATTERN`` or ``PNG_PATTERN``.
+        filename (str): Name of a file in the icon storage.
+
+    Returns:
+        bool: ``True`` if the file is an icon of a known icon model.
+    """
+    match = pattern.match(filename)
+    return match is not None and f"icons/{match['model']}/svg/" in _get_svg_icon_destinations()
 
 
 def analyze_icon_storage_utilization(log_function: Callable = print) -> IconAnalysis:
@@ -241,11 +291,18 @@ def analyze_icon_storage_utilization(log_function: Callable = print) -> IconAnal
     db_svg_references = set(db_svg_reference_map.keys())
 
     # Categorize storage files into SVG and PNGs
-    storage_svgs = {filename for filename in icon_storage_files if SVG_PATTERN.match(filename)}
-    storage_pngs = {filename for filename in icon_storage_files if PNG_PATTERN.match(filename)}
+    storage_svgs = {filename for filename in icon_storage_files if _is_icon(SVG_PATTERN, filename)}
+    storage_pngs = {filename for filename in icon_storage_files if _is_icon(PNG_PATTERN, filename)}
 
     # Evaluate orphan, dangling, valid status of SVG references
-    orphan_icons = storage_svgs - db_svg_references
+    # An icon row may refer to an icon under another path. The map and the API find icons by their base name, so
+    # an SVG whose base name is referenced is in use.
+    referenced_basenames = {posixpath.basename(_normalize_name(reference)) for reference in db_svg_references}
+    orphan_icons = {
+        filename
+        for filename in storage_svgs - db_svg_references
+        if posixpath.basename(filename) not in referenced_basenames
+    }
     dangling_icons = db_svg_references - storage_svgs
     valid_svgs = storage_svgs & db_svg_references
 
@@ -260,10 +317,12 @@ def analyze_icon_storage_utilization(log_function: Callable = print) -> IconAnal
             missing_pngs_by_svg[svg_filename] = ", ".join(missing_sizes)
 
     # Find PNGs without matching SVG
+    png_sizes = {PNG_PATTERN.match(png_filename)["size"] for png_filename in storage_pngs}
+    generated_pngs = {_get_png_name(svg_filename, size) for svg_filename in storage_svgs for size in png_sizes}
     dangling_png_map: dict[str, str] = {
         png_filename: _get_expected_svg(png_filename)
         for png_filename in storage_pngs
-        if _get_expected_svg(png_filename) not in storage_svgs
+        if png_filename not in generated_pngs
     }
 
     # Report icon storage situation
