@@ -5,8 +5,9 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.gis.geos import MultiPolygon, Point, Polygon
 
 from traffic_control.models import GroupOperationalArea
-from traffic_control.tests.factories import get_user, OperationalAreaFactory
+from traffic_control.tests.factories import get_user, OperationalAreaFactory, UserFactory
 from traffic_control.tests.utils import MIN_X, MIN_Y
+from users.utils import get_system_user
 
 polygon = Polygon(
     (
@@ -94,6 +95,16 @@ def test__user_permissions_changed_to_auditlog():
     permission = Permission.objects.get(codename="change_user")
     user.user_permissions.add(permission)
     assert LogEntry.objects.get_for_object(user).filter(action=LogEntry.Action.UPDATE).count() == 1
+
+
+@pytest.mark.django_db
+def test__system_user_is_shown_by_username() -> None:
+    assert str(get_system_user()) == "system"
+
+
+@pytest.mark.django_db
+def test__user_without_name_or_email_is_shown_by_username() -> None:
+    assert str(UserFactory(username="matti", first_name="", last_name="", email="")) == "matti"
 
 
 # Authentication type tests

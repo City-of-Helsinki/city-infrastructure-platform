@@ -505,6 +505,16 @@ paths:
           description: ''
     delete:
       operationId: additional_sign_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single AdditionalSign Plan
       parameters:
       - in: path
@@ -1314,6 +1324,16 @@ paths:
           description: ''
     delete:
       operationId: additional_sign_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of an additional sign real
       parameters:
       - in: path
@@ -1449,6 +1469,16 @@ paths:
           description: ''
     delete:
       operationId: additional_sign_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single AdditionalSign Real
       parameters:
       - in: path
@@ -2026,6 +2056,16 @@ paths:
           description: ''
     delete:
       operationId: barrier_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single Barrier Plan
       parameters:
       - in: path
@@ -2738,6 +2778,16 @@ paths:
           description: ''
     delete:
       operationId: barrier_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of a barrier real
       parameters:
       - in: path
@@ -2872,6 +2922,16 @@ paths:
           description: ''
     delete:
       operationId: barrier_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single Barrier Real
       parameters:
       - in: path
@@ -4176,6 +4236,16 @@ paths:
           description: ''
     delete:
       operationId: furniture_signpost_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single FurnitureSignpost Plan
       parameters:
       - in: path
@@ -4875,6 +4945,16 @@ paths:
           description: ''
     delete:
       operationId: furniture_signpost_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of a furniture signpost real
       parameters:
       - in: path
@@ -5010,6 +5090,16 @@ paths:
           description: ''
     delete:
       operationId: furniture_signpost_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single FurnitureSignpost Real
       parameters:
       - in: path
@@ -5476,6 +5566,16 @@ paths:
           description: ''
     delete:
       operationId: mount_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single Mount Plan
       parameters:
       - in: path
@@ -6120,6 +6220,16 @@ paths:
           description: ''
     delete:
       operationId: mount_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of a mount real
       parameters:
       - in: path
@@ -6254,6 +6364,16 @@ paths:
           description: ''
     delete:
       operationId: mount_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single Mount Real
       parameters:
       - in: path
@@ -7518,6 +7638,16 @@ paths:
           description: ''
     delete:
       operationId: plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single Plan
       parameters:
       - in: path
@@ -8577,6 +8707,16 @@ paths:
           description: ''
     delete:
       operationId: road_marking_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single RoadMarking Plan
       parameters:
       - in: path
@@ -9226,6 +9366,16 @@ paths:
           description: ''
     delete:
       operationId: road_marking_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single RoadMarking Real
       parameters:
       - in: path
@@ -9581,6 +9731,16 @@ paths:
           description: ''
     delete:
       operationId: road_marking_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of a road marking real
       parameters:
       - in: path
@@ -10088,6 +10248,16 @@ paths:
           description: ''
     delete:
       operationId: signpost_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single Signpost Plan
       parameters:
       - in: path
@@ -10735,6 +10905,16 @@ paths:
           description: ''
     delete:
       operationId: signpost_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single Signpost Real
       parameters:
       - in: path
@@ -11090,6 +11270,16 @@ paths:
           description: ''
     delete:
       operationId: signpost_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of a signpost real
       parameters:
       - in: path
@@ -11495,6 +11685,16 @@ paths:
           description: ''
     delete:
       operationId: traffic_control_device_types_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete single TrafficSign Code
       parameters:
       - in: path
@@ -11999,6 +12199,16 @@ paths:
           description: ''
     delete:
       operationId: traffic_light_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single TrafficLight Plan
       parameters:
       - in: path
@@ -12631,6 +12841,16 @@ paths:
           description: ''
     delete:
       operationId: traffic_light_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single TrafficLight Real
       parameters:
       - in: path
@@ -12986,6 +13206,16 @@ paths:
           description: ''
     delete:
       operationId: traffic_light_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of a traffic light real
       parameters:
       - in: path
@@ -13494,6 +13724,16 @@ paths:
           description: ''
     delete:
       operationId: traffic_sign_plans_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single TrafficSign Plan
       parameters:
       - in: path
@@ -14158,6 +14398,16 @@ paths:
           description: ''
     delete:
       operationId: traffic_sign_reals_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Soft-delete single TrafficSign Real
       parameters:
       - in: path
@@ -14513,6 +14763,16 @@ paths:
           description: ''
     delete:
       operationId: traffic_sign_reals_operations_destroy
+      description: |-
+        Soft deletes the object as the request's user, or deletes it if the model cannot be soft deleted.
+
+        Args:
+            request (Request): The incoming DRF request.
+            *args: Positional arguments from the URL.
+            **kwargs: Keyword arguments from the URL.
+
+        Returns:
+            Response: An empty 204 No Content response.
       summary: Delete an operation of a traffic sign real
       parameters:
       - in: path
@@ -17508,6 +17768,10 @@ components:
       - road_name
     BulkPlanInputRequest:
       type: object
+      description: |-
+        Creates a plan and its device plans in one request.
+
+        The serializer context must contain the request, because its user is set as the creator of the created objects.
       properties:
         additional_sign_plans:
           type: array

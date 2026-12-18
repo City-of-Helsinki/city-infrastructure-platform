@@ -28,7 +28,8 @@ def normal_user():
 
 @pytest.fixture
 def admin_api_client(admin_user):
-    return get_api_client(user=admin_user)
+    # force_authenticate skips the authentication classes, which set the audit log actor
+    return get_api_client(user=admin_user, use_token_auth=True)
 
 
 @pytest.fixture

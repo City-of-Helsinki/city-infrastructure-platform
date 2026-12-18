@@ -1,8 +1,10 @@
-"""Custom DRF authentication classes that update last_api_use on successful authentication."""
+"""Custom DRF authentication classes that set the audit log actor and update last_api_use on authentication."""
 
 from typing import Optional, Tuple
 
+from auditlog.context import auditlog_value
 from django.utils import timezone
+from helusers.oidc import ApiTokenAuthentication
 from rest_framework.authentication import BasicAuthentication, TokenAuthentication
 from rest_framework.request import Request
 
@@ -26,24 +28,63 @@ def _update_last_api_use(user: User) -> None:
         user.last_api_use = today
 
 
-class LastApiUseMixin:
-    """Mixin that updates last_api_use on successful DRF authentication."""
+def _set_audit_log_actor(user: User) -> None:
+    """Sets the user as the actor of the audit log entries written during the current request.
+
+    Does nothing if AuditlogMiddleware has not opened an audit log context in this thread yet. auditlog never closes
+    the context, so outside a request this may write to the previous request's context, which is no longer used.
+
+    Args:
+        user (User): The authenticated user.
+    """
+    audit_log_context = auditlog_value.get(None)
+    if audit_log_context is not None:
+        audit_log_context["actor"] = user
+
+
+class AuditLogActorMixin:
+    """Mixin that sets the authenticated user as the audit log actor on successful DRF authentication.
+
+    AuditlogMiddleware reads the actor from ``request.user`` before the view runs, but DRF authenticates in the view.
+    DRFCustomAuthMiddleware resolves users early to work around that, but it does not know OIDC users, and it prefers
+    the session user when a request has both a session and a token. Setting the actor here makes it always the user
+    that DRF authenticated.
+    """
 
     def authenticate(self, request: Request) -> Optional[Tuple]:
-        """
-        Authenticate the request and update last_api_use on success.
+        """Authenticates the request and calls ``on_authenticated`` on success.
 
         Args:
             request (Request): The incoming DRF request.
 
         Returns:
-            Optional[Tuple]: Tuple of (user, auth) on success, or None if
-                authentication was not attempted.
+            Optional[Tuple]: Tuple of (user, auth) on success, or None if authentication was not attempted.
         """
         result = super().authenticate(request)
         if result is not None:
-            _update_last_api_use(result[0])
+            self.on_authenticated(result[0])
         return result
+
+    def on_authenticated(self, user: User) -> None:
+        """Sets the audit log actor. Subclasses can extend this with other actions.
+
+        Args:
+            user (User): The authenticated user.
+        """
+        _set_audit_log_actor(user)
+
+
+class LastApiUseMixin(AuditLogActorMixin):
+    """Mixin that also updates last_api_use on successful DRF authentication."""
+
+    def on_authenticated(self, user: User) -> None:
+        """Sets the audit log actor and updates last_api_use.
+
+        Args:
+            user (User): The authenticated user.
+        """
+        super().on_authenticated(user)
+        _update_last_api_use(user)
 
 
 class LastApiUseBasicAuthentication(LastApiUseMixin, BasicAuthentication):
@@ -52,3 +93,7 @@ class LastApiUseBasicAuthentication(LastApiUseMixin, BasicAuthentication):
 
 class LastApiUseTokenAuthentication(LastApiUseMixin, TokenAuthentication):
     """TokenAuthentication subclass that updates last_api_use on successful authentication."""
+
+
+class AuditLoggedApiTokenAuthentication(AuditLogActorMixin, ApiTokenAuthentication):
+    """OIDC ApiTokenAuthentication subclass that sets the audit log actor on successful authentication."""
