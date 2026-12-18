@@ -1,3 +1,5 @@
+from typing import Iterable
+
 import pytest
 from django.core.files.storage import storages
 from django.core.management import call_command
@@ -14,6 +16,10 @@ from traffic_control.tests.factories import AdditionalSignPlanFactory
 def settings(settings):
     """Use pytest-django's built-in settings fixture instead of override_settings."""
     settings.PNG_ICON_SIZES = [32, 64]
+
+
+def _latest_log() -> str:
+    return SearchOrphanFilesRunInfo.objects.last().execution_log
 
 
 # The tests below override the storage's list_all method, which does not exist in
@@ -45,8 +51,7 @@ def test_no_problems_detected(monkeypatch):
     call_command("search_orphan_files")
 
     assert SearchOrphanFilesRunInfo.objects.exists()
-    run_info = SearchOrphanFilesRunInfo.objects.last()
-    log = run_info.execution_log
+    log = _latest_log()
 
     assert "planfiles/additional_sign/file1.pdf" not in log
     assert "icons/traffic_control_device_type/svg/icon.svg" not in log
@@ -73,8 +78,7 @@ def test_orphan_and_dangling_attachments(monkeypatch):
 
     call_command("search_orphan_files")
 
-    run_info = SearchOrphanFilesRunInfo.objects.last()
-    log = run_info.execution_log
+    log = _latest_log()
 
     # Orphan attachments
     assert "Orphan attachments" in log
@@ -104,8 +108,7 @@ def test_orphan_and_dangling_icons(monkeypatch):
 
     call_command("search_orphan_files")
 
-    run_info = SearchOrphanFilesRunInfo.objects.last()
-    log = run_info.execution_log
+    log = _latest_log()
 
     assert "Orphan icons" in log
     assert "icons/traffic_control_device_type/svg/orphan.svg" in log
@@ -132,8 +135,7 @@ def test_missing_and_orphan_pngs(monkeypatch):
 
     call_command("search_orphan_files")
 
-    run_info = SearchOrphanFilesRunInfo.objects.last()
-    log = run_info.execution_log
+    log = _latest_log()
 
     assert "Missing PNGs" in log
     assert "icons/traffic_control_device_type/svg/valid.svg (missing sizes: 64)" in log
@@ -160,10 +162,106 @@ def test_odd_files(monkeypatch):
 
     call_command("search_orphan_files")
 
-    run_info = SearchOrphanFilesRunInfo.objects.last()
-    log = run_info.execution_log
+    log = _latest_log()
 
     assert "Odd files" in log
     assert "weird_folder/odd_attachment.pdf" in log
     assert "icons/garbage.txt" in log
     assert "icons/traffic_control_device_type/svg/not_svg.jpg" in log
+
+
+# Tests for telling which files are in use
+
+
+def _patch_listings(monkeypatch: pytest.MonkeyPatch, *, default: Iterable[str] = (), icons: Iterable[str] = ()) -> None:
+    """Make the storages list the given files.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture used for patching the storages.
+        default (Iterable[str]): Names of the files in the default storage.
+        icons (Iterable[str]): Names of the files in the icon storage.
+    """
+    monkeypatch.setattr(storages["default"], "list_all", lambda: list(default), raising=False)
+    monkeypatch.setattr(storages["icons"], "list_all", lambda: list(icons), raising=False)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "name_in_database",
+    [
+        "planfiles/additional_sign/report.",
+        "./planfiles/additional_sign/report",
+        "planfiles\\additional_sign\\report",
+        "planfiles\\\\additional_sign\\.\\report",
+    ],
+)
+def test_report_matches_names_the_way_the_storage_does(monkeypatch, name_in_database):
+    """The Azure storage finds 'report' for a row that says 'report.', so the file is not an orphan."""
+    _patch_listings(monkeypatch, default=["planfiles/additional_sign/report"])
+    AdditionalSignPlanFile.objects.create(additional_sign_plan=AdditionalSignPlanFactory(), file=name_in_database)
+
+    call_command("search_orphan_files")
+
+    assert "Orphan attachments" not in _latest_log()
+
+
+@pytest.mark.django_db
+def test_report_icon_referenced_by_its_base_name_is_not_an_orphan(monkeypatch):
+    """The map and the API find an icon by its base name, so a row with another path still keeps it in use."""
+    _patch_listings(
+        monkeypatch,
+        icons=[
+            "icons/traffic_control_device_type/svg/A1.svg",
+            "icons/traffic_control_device_type/png/32/A1.png",
+            "icons/traffic_control_device_type/png/64/A1.png",
+        ],
+    )
+    TrafficControlDeviceTypeIcon.objects.create(file="A1.svg")
+
+    call_command("search_orphan_files")
+
+    log = _latest_log()
+    assert "Orphan icons" not in log
+    assert "Orphan PNGs" not in log
+
+
+@pytest.mark.django_db
+def test_report_follows_the_png_naming_of_the_generator(monkeypatch):
+    """The generator replaces every '.svg' in an icon's name, so 'a.svg.svg' has its PNGs in 'a.png.png'."""
+    _patch_listings(
+        monkeypatch,
+        icons=[
+            "icons/traffic_control_device_type/svg/a.svg.svg",
+            "icons/traffic_control_device_type/png/32/a.png.png",
+            "icons/traffic_control_device_type/png/64/a.png.png",
+        ],
+    )
+    TrafficControlDeviceTypeIcon.objects.create(file="icons/traffic_control_device_type/svg/a.svg.svg")
+
+    call_command("search_orphan_files")
+
+    log = _latest_log()
+    assert "Missing PNGs" not in log
+    assert "Orphan PNGs" not in log
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "icon_files",
+    [
+        # A directory that no icon model uploads to
+        ["icons/legacy_signs/svg/foo.svg", "icons/legacy_signs/png/64/foo.png"],
+        # A name that only looks like an icon's up to its last character
+        ["icons/traffic_control_device_type/svg/a.svg\n", "icons/traffic_control_device_type/png/64/a.png\n"],
+    ],
+)
+def test_report_icon_like_files_that_are_not_icons_are_odd_files(monkeypatch, icon_files):
+    """A file is an icon only if it is in an icon model's directory and its whole name has the form of an icon."""
+    _patch_listings(monkeypatch, icons=icon_files)
+
+    call_command("search_orphan_files")
+
+    log = _latest_log()
+    assert "Odd files" in log
+    assert "Orphan icons" not in log
+    assert "Orphan PNGs" not in log
