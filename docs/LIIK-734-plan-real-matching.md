@@ -87,8 +87,9 @@ compete for the same real, fail `mutual_nearest` and get low, so they are not li
 
 Manual review of random samples was slow and mostly confirmed obvious cases, so precision is estimated from the
 data instead. The simulations below were run with the command's `--simulate-offsets` and `--hide-linked-real`
-options, which were removed afterwards to keep the code small. To run them again, take the code from commit
-`781cc22c` of branch `LIIK-734-find-reals-for-unlinked-plans`.
+options, which were removed afterwards to keep the code small, in the commit
+`refactor: remove offset simulation and redundant high rule`. To run them again, check out the commit before it
+(`git log --grep 'remove offset simulation'`, then its parent).
 
 1. **When the real exists** (`--simulate-offsets`): moves the plans of existing links by given distances in random
    directions and counts how often each rule picks the linked real.
@@ -271,7 +272,7 @@ links rather than wrong links, which is a question for the traffic sign experts.
 
 A check for a clearly closer real (one the matcher would pick with high confidence, at least 2 m closer to the plan
 than the linked real) was tried and left out: 4,261 of the 4,303 links have their real within 2 m of the plan, and
-only one link had such a real, already flagged as `mount_mismatch`.
+only one link had such a real.
 
 ## Scope
 
