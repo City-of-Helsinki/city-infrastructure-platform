@@ -7,12 +7,18 @@ from typing import Any, Callable, Iterable
 from django.apps import apps
 from django.conf import settings
 from django.core.files.storage import Storage, storages
-from django.db.models import FileField
+from django.db.models import FileField, Model
 from django.utils import timezone
 
 from command_tracker.management.trackable_command import TrackableCommand
 from traffic_control.models import SearchOrphanFilesRunInfo
 from traffic_control.services.import_attachments import STAGING_ROOT
+
+DEFAULT_STORAGE_ALIAS = "default"
+ICON_STORAGE_ALIAS = "icons"
+
+SVG_PATTERN = re.compile(r"^icons/(?P<model>\w+)/svg/(?P<filename>[^/]+)\.svg$")
+PNG_PATTERN = re.compile(r"^icons/(?P<model>\w+)/png/(?P<size>\d+)/(?P<filename>[^/]+)\.png$")
 
 
 @dataclass
@@ -26,6 +32,28 @@ class FileReference:
     model_name: str
     field_name: str
     entry_pk: Any
+
+
+@dataclass
+class AttachmentAnalysis:
+    """Findings about the default storage, which holds the attachment files."""
+
+    storage: StorageAnalysis
+    orphan_attachments: set[str]
+    dangling_attachments: dict[str, list[FileReference]]
+
+
+@dataclass
+class IconAnalysis:
+    """Findings about the icon storage, which holds the SVG icons and the PNG icons generated from them."""
+
+    storage: StorageAnalysis
+    orphan_icons: set[str]
+    dangling_icons: dict[str, list[FileReference]]
+    # PNG file name -> the SVG it was generated from. The SVG is missing from the storage.
+    orphan_pngs: dict[str, str]
+    # SVG file name -> comma-separated PNG sizes that are missing for it.
+    missing_pngs: dict[str, str]
 
 
 class Command(TrackableCommand):
@@ -43,12 +71,12 @@ class Command(TrackableCommand):
         self._log("Analyzing storages...")
 
         # Complex analysis steps
-        default_analysis = analyze_default_storage_utilization(log_function=self._log)
+        attachment_analysis = analyze_default_storage_utilization(log_function=self._log)
         icon_analysis = analyze_icon_storage_utilization(log_function=self._log)
 
         # Simple analysis step
-        odd_files = (default_analysis.all_files | icon_analysis.all_files) - (
-            default_analysis.recognized_files | icon_analysis.recognized_files
+        odd_files = (attachment_analysis.storage.all_files | icon_analysis.storage.all_files) - (
+            attachment_analysis.storage.recognized_files | icon_analysis.storage.recognized_files
         )
         _report_flat_list(
             log_function=self._log,
@@ -74,35 +102,76 @@ class Command(TrackableCommand):
 # Storage analysis
 
 
-def analyze_default_storage_utilization(log_function: Callable = print) -> StorageAnalysis:
+def _get_db_file_reference_map(*, icons: bool) -> tuple[dict[str, list[FileReference]], set[str]]:
+    """Scan the models for file references.
+
+    Args:
+        icons (bool): When ``True`` only the icon file fields are scanned, otherwise only the other file fields.
+
+    Returns:
+        tuple[dict[str, list[FileReference]], set[str]]: Mapping of file name to the database rows that refer to it,
+            and the upload paths of the scanned file fields.
+    """
+    icon_destinations = _get_svg_icon_destinations()
+    reference_map: dict[str, list[FileReference]] = defaultdict(list)
+    prefixes: set[str] = set()
+
+    for model, field in _get_file_fields():
+        if (field.upload_to in icon_destinations) != icons:
+            continue
+
+        prefixes.add(_get_file_field_prefix(field))
+        for db_entry in model.objects.all().only(field.name):
+            file_val = getattr(db_entry, field.name)
+            if file_val and file_val.name:
+                reference_map[file_val.name].append(
+                    FileReference(model_name=model.__name__, field_name=field.name, entry_pk=db_entry.pk)
+                )
+
+    return reference_map, prefixes
+
+
+def _get_svg_icon_destinations() -> list[str]:
+    """Return the upload paths of the SVG icons.
+
+    Returns:
+        list[str]: The upload paths, each with a trailing slash.
+    """
+    return [
+        settings.TRAFFIC_CONTROL_DEVICE_TYPE_SVG_ICON_DESTINATION,
+        settings.CITY_FURNITURE_DEVICE_TYPE_SVG_ICON_DESTINATION,
+    ]
+
+
+def _get_file_fields() -> list[tuple[type[Model], FileField]]:
+    """List every file field of every model.
+
+    Returns:
+        list[tuple[type[Model], FileField]]: The models paired with each of their file fields.
+    """
+    return [
+        (model, field)
+        for model in apps.get_models()
+        for field in model._meta.get_fields()
+        if isinstance(field, FileField)
+    ]
+
+
+def _get_db_svg_reference_map() -> dict[str, list[FileReference]]:
+    """Scans models and returns a mapping of icon SVG filenames to their database references."""
+    reference_map, _ = _get_db_file_reference_map(icons=True)
+    return reference_map
+
+
+def analyze_default_storage_utilization(log_function: Callable = print) -> AttachmentAnalysis:
     # Scan storage for files. Attachment files that are staged for an ongoing admin import are
     # transient and intentionally not referenced by the database, so they are left out entirely.
     default_storage_files: set[str] = {
-        f for f in _list_all_storage_files(storages["default"]) if not f.startswith(f"{STAGING_ROOT}/")
+        f for f in _list_all_storage_files(storages[DEFAULT_STORAGE_ALIAS]) if not f.startswith(f"{STAGING_ROOT}/")
     }
 
     # Scan models for attachment references
-    db_attachment_reference_map: dict[str, list[FileReference]] = defaultdict(list)
-    attachment_expected_prefixes: set[str] = set()
-
-    for model in apps.get_models():
-        file_fields = [f for f in model._meta.get_fields() if isinstance(f, FileField)]
-        for field in file_fields:
-            # Skip icons, they're handled elsewhere
-            if field.upload_to in [
-                settings.TRAFFIC_CONTROL_DEVICE_TYPE_SVG_ICON_DESTINATION,
-                settings.CITY_FURNITURE_DEVICE_TYPE_SVG_ICON_DESTINATION,
-            ]:
-                continue
-
-            attachment_expected_prefixes.add(_get_file_field_prefix(field))
-            for db_entry in model.objects.all().only(field.name):
-                file_val = getattr(db_entry, field.name)
-                if file_val and file_val.name:
-                    db_attachment_reference_map[file_val.name].append(
-                        FileReference(model_name=model.__name__, field_name=field.name, entry_pk=db_entry.pk)
-                    )
-
+    db_attachment_reference_map, attachment_expected_prefixes = _get_db_file_reference_map(icons=False)
     db_attachment_references = set(db_attachment_reference_map.keys())
 
     # Evaluate the relevant sets of expected, orphan, dangling attachments
@@ -125,51 +194,55 @@ def analyze_default_storage_utilization(log_function: Callable = print) -> Stora
         mapping=dangling_attachment_map,
     )
 
-    return StorageAnalysis(all_files=default_storage_files, recognized_files=expected_attachments)
+    return AttachmentAnalysis(
+        storage=StorageAnalysis(all_files=default_storage_files, recognized_files=expected_attachments),
+        orphan_attachments=orphan_attachments,
+        dangling_attachments=dangling_attachment_map,
+    )
 
 
-def _get_db_svg_reference_map() -> dict[str, list[FileReference]]:
-    """Scans models and returns a mapping of icon SVG filenames to their database references."""
-    db_svg_reference_map: dict[str, list[FileReference]] = defaultdict(list)
-    for model in apps.get_models():
-        file_fields = [f for f in model._meta.get_fields() if isinstance(f, FileField)]
-        for field in file_fields:
-            # Deal only with icons
-            if field.upload_to not in [
-                settings.TRAFFIC_CONTROL_DEVICE_TYPE_SVG_ICON_DESTINATION,
-                settings.CITY_FURNITURE_DEVICE_TYPE_SVG_ICON_DESTINATION,
-            ]:
-                continue
+def _get_expected_svg(png_filename: str) -> str:
+    """Return the name of the SVG icon that a PNG icon was generated from.
 
-            for db_entry in model.objects.all().only(field.name):
-                file_val = getattr(db_entry, field.name)
-                if file_val and file_val.name:
-                    db_svg_reference_map[file_val.name].append(
-                        FileReference(model_name=model.__name__, field_name=field.name, entry_pk=db_entry.pk)
-                    )
-    return db_svg_reference_map
+    Args:
+        png_filename (str): Name of a PNG icon in the icon storage.
+
+    Returns:
+        str: Name of the corresponding SVG icon.
+    """
+    groups = PNG_PATTERN.match(png_filename).groupdict()
+    return f"icons/{groups['model']}/svg/{groups['filename']}.svg"
 
 
-def analyze_icon_storage_utilization(log_function: Callable = print) -> StorageAnalysis:
+def _get_missing_png_sizes(svg_filename: str, storage_pngs: set[str]) -> list[str]:
+    """Return the PNG sizes that have not been generated for an SVG icon.
+
+    Args:
+        svg_filename (str): Name of an SVG icon in the icon storage.
+        storage_pngs (set[str]): Names of the PNG icons in the icon storage.
+
+    Returns:
+        list[str]: The missing sizes.
+    """
+    groups = SVG_PATTERN.match(svg_filename).groupdict()
+    return [
+        str(size)
+        for size in settings.PNG_ICON_SIZES
+        if f"icons/{groups['model']}/png/{size}/{groups['filename']}.png" not in storage_pngs
+    ]
+
+
+def analyze_icon_storage_utilization(log_function: Callable = print) -> IconAnalysis:
     # Scan storage for files
-    icon_storage_files: set[str] = set(_list_all_storage_files(storages["icons"]))
+    icon_storage_files: set[str] = set(_list_all_storage_files(storages[ICON_STORAGE_ALIAS]))
 
     # Retrieve model icon references
     db_svg_reference_map = _get_db_svg_reference_map()
     db_svg_references = set(db_svg_reference_map.keys())
 
     # Categorize storage files into SVG and PNGs
-    svg_pattern = re.compile(r"^icons/(?P<model>\w+)/svg/(?P<filename>[^/]+)\.svg$")
-    png_pattern = re.compile(r"^icons/(?P<model>\w+)/png/(?P<size>\d+)/(?P<filename>[^/]+)\.png$")
-
-    storage_svgs = set()
-    storage_pngs = set()
-
-    for filename in icon_storage_files:
-        if svg_pattern.match(filename):
-            storage_svgs.add(filename)
-        elif png_pattern.match(filename):
-            storage_pngs.add(filename)
+    storage_svgs = {filename for filename in icon_storage_files if SVG_PATTERN.match(filename)}
+    storage_pngs = {filename for filename in icon_storage_files if PNG_PATTERN.match(filename)}
 
     # Evaluate orphan, dangling, valid status of SVG references
     orphan_icons = storage_svgs - db_svg_references
@@ -179,24 +252,19 @@ def analyze_icon_storage_utilization(log_function: Callable = print) -> StorageA
     # Map dangling icon references to their specific database locations
     dangling_icon_map = {filename: db_svg_reference_map[filename] for filename in dangling_icons}
 
-    # Evaluate missing PNG sizes for valid SVGs
-    missing_pngs_by_svg_list = defaultdict(list)
+    # Evaluate missing PNG sizes for valid SVGs. The lists are collapsed into comma-separated strings.
+    missing_pngs_by_svg: dict[str, str] = {}
     for svg_filename in valid_svgs:
-        svg_match = svg_pattern.match(svg_filename)
-        groups = svg_match.groupdict()
-        for size in settings.PNG_ICON_SIZES:
-            expected_png = f"icons/{groups['model']}/png/{size}/{groups['filename']}.png"
-            if expected_png not in storage_pngs:
-                missing_pngs_by_svg_list[svg_filename].append(str(size))
+        missing_sizes = _get_missing_png_sizes(svg_filename, storage_pngs)
+        if missing_sizes:
+            missing_pngs_by_svg[svg_filename] = ", ".join(missing_sizes)
 
     # Find PNGs without matching SVG
-    dangling_png_map: dict[str, str] = {}
-    for png_filename in storage_pngs:
-        png_match = png_pattern.match(png_filename)
-        groups = png_match.groupdict()
-        expected_svg = f"icons/{groups['model']}/svg/{groups['filename']}.svg"
-        if expected_svg not in storage_svgs:
-            dangling_png_map[png_filename] = expected_svg
+    dangling_png_map: dict[str, str] = {
+        png_filename: _get_expected_svg(png_filename)
+        for png_filename in storage_pngs
+        if _get_expected_svg(png_filename) not in storage_svgs
+    }
 
     # Report icon storage situation
     _report_flat_list(
@@ -215,8 +283,6 @@ def analyze_icon_storage_utilization(log_function: Callable = print) -> StorageA
         value_label="expected SVG",
         mapping=dangling_png_map,
     )
-    # Collapse the lists into comma-separated strings
-    missing_pngs_by_svg = {svg: ", ".join(sizes) for svg, sizes in missing_pngs_by_svg_list.items()}
     _report_mapping_to_string(
         log_function=log_function,
         title="Missing PNGs (Valid SVG icon exists in storage but missing these PNG sizes)",
@@ -226,7 +292,13 @@ def analyze_icon_storage_utilization(log_function: Callable = print) -> StorageA
 
     # We've already reported any details about SVG and PNG files in storage, so only files that aren't SVGs or PNGs
     # are treated as "unrecognized".
-    return StorageAnalysis(all_files=icon_storage_files, recognized_files=storage_svgs | storage_pngs)
+    return IconAnalysis(
+        storage=StorageAnalysis(all_files=icon_storage_files, recognized_files=storage_svgs | storage_pngs),
+        orphan_icons=orphan_icons,
+        dangling_icons=dangling_icon_map,
+        orphan_pngs=dangling_png_map,
+        missing_pngs=missing_pngs_by_svg,
+    )
 
 
 # Logging
