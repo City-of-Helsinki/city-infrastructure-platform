@@ -82,7 +82,7 @@ class Command(TrackableCommand):
         _report_flat_list(
             log_function=self._log,
             title=(
-                "Odd files (location doesn't match any expected file path, may occur if a model's file field is"
+                "Odd files (location doesn't match any expected file path, may occur if a model's file field is "
                 "removed or has its upload_to path altered, for example)."
             ),
             items=odd_files,
