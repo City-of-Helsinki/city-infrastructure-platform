@@ -19,6 +19,7 @@ from traffic_control.models import (
 )
 from traffic_control.models.mount import PORTAL_MOUNT_TYPE_CODE
 from traffic_control.serializers.bulk_plan_insert import BulkPlanInputSerializer
+from traffic_control.services.traffic_sign import traffic_sign_plan_replace
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
     MountPlanFactory,
@@ -627,6 +628,34 @@ def test_plan_bulk_insert_accepts_portal_type_on_portal_mount_plan(admin_client:
 
     assert response.status_code == status.HTTP_201_CREATED
     assert MountPlan.objects.get().portal_type == portal_type
+
+
+@pytest.mark.django_db
+def test_plan_bulk_insert_reports_plain_validation_error_as_its_message(
+    admin_client: Client, owner: Owner, traffic_sign_device_type: TrafficControlDeviceType
+) -> None:
+    """A validation error without fields is reported as its message, and not as the text of a Python list.
+
+    The error of replacing an already replaced plan is the one of these that a request can cause, for any object type.
+    """
+    already_replaced = TrafficSignPlanFactory.create()
+    traffic_sign_plan_replace(old=already_replaced, new=TrafficSignPlanFactory.create())
+
+    response = _post_insert_plan_bulk(
+        admin_client,
+        plan=plan_payload(),
+        mount_plans=[mount_plan_payload(owner=owner.pk)],
+        traffic_sign_plans=[
+            traffic_sign_plan_payload(
+                device_type=traffic_sign_device_type.pk, owner=owner.pk, replaces=already_replaced.pk
+            )
+        ],
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {
+        "traffic_sign_plans": [{NON_FIELD_ERRORS: ["Cannot replace a device plan that is already replaced"]}]
+    }
 
 
 @pytest.mark.parametrize(
