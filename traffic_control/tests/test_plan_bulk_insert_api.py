@@ -587,11 +587,7 @@ def test_plan_bulk_insert_keeps_decision_url_without_diary_number(admin_client):
 
 @pytest.mark.django_db
 def test_plan_bulk_insert_rejects_portal_type_on_non_portal_mount_plan(admin_client: Client, owner: Owner) -> None:
-    """A mount plan with a portal type that is not a portal is rejected, and nothing is created.
-
-    The error comes in the format that the endpoint has for every error raised while creating an object: its text
-    under the non-field errors key. API clients rely on that format.
-    """
+    """A mount plan with a portal type that is not a portal is reported under its field, and nothing is created."""
     response = _post_insert_plan_bulk(
         admin_client,
         mount_plans=[
@@ -606,9 +602,7 @@ def test_plan_bulk_insert_rejects_portal_type_on_non_portal_mount_plan(admin_cli
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert response.json() == {
-        "mount_plans": [
-            {NON_FIELD_ERRORS: ["{'portal_type': ['Portal type can only be set when the mount type is Portal.']}"]}
-        ]
+        "mount_plans": [{"portal_type": ["Portal type can only be set when the mount type is Portal."]}]
     }
     assert not MountPlan.objects.exists()
     assert not Plan.objects.exists()
