@@ -1,18 +1,38 @@
+"""Management command for deleting the files that the database no longer refers to.
+
+The command reports the discrepancies between the storages and the database, and removes the orphan attachments
+from the storage. Orphan icons are removed only with ``--include-icons``, because an icon can be in use without a
+database row. With ``--dry-run`` nothing is deleted, and the command tells what it would delete. The command is safe
+to schedule: it exits with an error status when something needs attention.
+
+Suggested cron schedule, if the cleanup is automated: weekly, for example ``0 5 * * 1``.
+"""
+
 import posixpath
 import re
+import signal
 from collections import defaultdict
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable
+from datetime import datetime, timedelta
+from functools import lru_cache
+from types import FrameType
+from typing import Any, Callable, Iterable, Iterator, Optional
 
 from django.apps import apps
 from django.conf import settings
 from django.core.files.storage import Storage, storages
+from django.core.management.base import CommandError, CommandParser
+from django.db import connection
 from django.db.models import FileField, Model
 from django.utils import timezone
 
 from command_tracker.management.trackable_command import TrackableCommand
 from traffic_control.models import SearchOrphanFilesRunInfo
 from traffic_control.services.import_attachments import STAGING_ROOT
+
+DEFAULT_MIN_AGE_HOURS = 24
+DEFAULT_MAX_DELETIONS = 500
 
 DEFAULT_STORAGE_ALIAS = "default"
 ICON_STORAGE_ALIAS = "icons"
@@ -42,6 +62,8 @@ class AttachmentAnalysis:
     storage: StorageAnalysis
     orphan_attachments: set[str]
     dangling_attachments: dict[str, list[FileReference]]
+    # Number of attachment files in the storage that the database refers to
+    referenced_file_count: int
 
 
 @dataclass
@@ -51,31 +73,186 @@ class IconAnalysis:
     storage: StorageAnalysis
     orphan_icons: set[str]
     dangling_icons: dict[str, list[FileReference]]
+    # Number of SVG icons in the storage that the database refers to
+    referenced_file_count: int
     # PNG file name -> the SVG it was generated from. The SVG is missing from the storage.
     orphan_pngs: dict[str, str]
     # SVG file name -> comma-separated PNG sizes that are missing for it.
     missing_pngs: dict[str, str]
+    # PNG file name -> the SVG it was generated from. The SVG is in the storage, but is itself an orphan. A PNG
+    # that more than one SVG in the storage generates is left out.
+    orphan_icon_pngs: dict[str, str]
+
+
+@dataclass(frozen=True)
+class DeletionCandidate:
+    """A file that the command may remove.
+
+    Attributes:
+        storage_alias (str): Alias of the storage that holds the file.
+        name (str): Name of the file in the storage.
+        guard_name (str): File name that must not be referenced by the database for the file to be deleted. This is
+            the file itself, or for a PNG icon the SVG icon it was generated from.
+    """
+
+    storage_alias: str
+    name: str
+    guard_name: str
+
+
+@dataclass
+class DeletionResult:
+    """Outcome of deleting the orphan files, or in a dry run of checking which of them would be deleted."""
+
+    # The files that were deleted. In a dry run the files that would be.
+    deleted: list[str]
+    # File name -> error message
+    failed: dict[str, str]
+    skipped_referenced: set[str]
+    skipped_too_new: set[str]
+    skipped_unsafe_name: set[str]
+    # File name -> error message, for the files whose modification time the storage failed to tell
+    skipped_unknown_age: dict[str, str]
+    # Set when the run refused to delete anything because it would have deleted too many files.
+    limit_exceeded: bool = False
 
 
 class Command(TrackableCommand):
     help = (
         "Compares files in the storages with file references in the database and produces lists of discrepancies. "
-        "Separates reports into attachments (AbstractFileModel), misc (other FileFields), and icons (SVG/PNG pairs)."
+        "Separates reports into attachments (AbstractFileModel), misc (other FileFields), and icons (SVG/PNG pairs). "
+        "Deletes the orphan attachments from the storage, and with --include-icons the orphan icons and orphan PNGs "
+        "as well. Use --dry-run to see what would be deleted without deleting anything."
     )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.execution_log: list[str] = []
 
-    def handle(self, *args, **options):
+    def add_arguments(self, parser: CommandParser) -> None:
+        """Register the command's arguments.
+
+        Args:
+            parser (CommandParser): Parser to register the arguments on.
+
+        Returns:
+            None
+        """
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help=(
+                "Delete nothing. Report the discrepancies as usual and tell which files would be deleted and which "
+                "would be skipped."
+            ),
+        )
+        parser.add_argument(
+            "--include-icons",
+            action="store_true",
+            help=(
+                "Also delete the orphan icons and orphan PNGs. Off by default, because an icon can be in use without "
+                "a database row: for example an SVG placed in the storage ahead of an icon import. Check a dry run "
+                "before using this option. Dangling references, missing PNGs and odd files are never deleted."
+            ),
+        )
+        parser.add_argument(
+            "--min-age-hours",
+            type=_non_negative_int,
+            default=DEFAULT_MIN_AGE_HOURS,
+            help=(
+                "Leave alone files modified within this many hours, because their database row may "
+                f"not be saved yet. Defaults to {DEFAULT_MIN_AGE_HOURS}."
+            ),
+        )
+        parser.add_argument(
+            "--max-deletions",
+            type=_non_negative_int,
+            default=DEFAULT_MAX_DELETIONS,
+            help=(
+                "Delete nothing and fail if more than this many files would be deleted. Guards "
+                f"against a misconfigured environment. Defaults to {DEFAULT_MAX_DELETIONS}. Nothing is deleted "
+                "either when the database refers to none of the stored files of the kind."
+            ),
+        )
+
+    def handle(self, *args: Any, **options: Any) -> None:
+        """Report the discrepancies between the storages and the database, and delete the orphan files.
+
+        The execution log is stored even when the run fails, is interrupted or is terminated, so that a partial run
+        can be seen. Every file is logged right before it is deleted. The log is also written to the standard output
+        as the run goes, which is the record that remains if the database can't be reached at the end.
+
+        Args:
+            *args (Any): Positional arguments.
+            **options (Any): Parsed command options.
+
+        Returns:
+            None
+
+        Raises:
+            CommandError: If deleting a file failed, the age of a file could not be read, the run would delete
+                more files than allowed, the database refers to none of the stored files of a kind to delete, or the
+                execution log could not be stored. A dry run fails in the same cases as the real run would. The
+                non-zero exit status lets cron monitoring notice the run.
+        """
         start_timestamp = timezone.now()
+        error_message = ""
+        try:
+            with _sigterm_as_exception():
+                error_message = self._run(options)
+        except BaseException as error:
+            # The output may be the very thing that failed, for example a closed pipe
+            with suppress(OSError):
+                self._log(f"\nRun aborted: {type(error).__name__}: {error}")
+            # Whether storing succeeds or not, the error that aborted the run is the one to fail with
+            self._store_execution_log(start_timestamp)
+            raise
+
+        if not self._store_execution_log(start_timestamp):
+            error_message = error_message or "Storing the execution log failed, see the output of the command."
+        if error_message:
+            raise CommandError(error_message)
+
+    def _store_execution_log(self, started_at: datetime) -> bool:
+        """Store the execution log in the database, without raising if that fails.
+
+        Args:
+            started_at (datetime): When the run started.
+
+        Returns:
+            bool: ``True`` if the log was stored.
+        """
+        try:
+            if not connection.in_atomic_block:
+                # A connection that broke during the run stays broken. Dropping it makes Django open a new one.
+                connection.close_if_unusable_or_obsolete()
+            SearchOrphanFilesRunInfo.objects.create(
+                started_at=started_at,
+                completed_at=timezone.now(),
+                execution_log="\n".join(self.execution_log),
+            )
+        except Exception as error:
+            with suppress(OSError):
+                self.stderr.write(f"Storing the execution log failed ({type(error).__name__}: {error}).")
+            return False
+        return True
+
+    def _run(self, options: dict[str, Any]) -> str:
+        """Analyze the storages, report the findings and delete the orphan files, unless the run is a dry run.
+
+        Args:
+            options (dict[str, Any]): Parsed command options.
+
+        Returns:
+            str: Error message for the caller to fail with, or an empty string when the run succeeded.
+        """
+        dry_run, include_icons = options["dry_run"], options["include_icons"]
+        self._log(_get_mode_description(dry_run, include_icons))
         self._log("Analyzing storages...")
 
-        # Complex analysis steps
         attachment_analysis = analyze_default_storage_utilization(log_function=self._log)
         icon_analysis = analyze_icon_storage_utilization(log_function=self._log)
 
-        # Simple analysis step
         odd_files = (attachment_analysis.storage.all_files | icon_analysis.storage.all_files) - (
             attachment_analysis.storage.recognized_files | icon_analysis.storage.recognized_files
         )
@@ -88,16 +265,160 @@ class Command(TrackableCommand):
             items=odd_files,
         )
 
-        SearchOrphanFilesRunInfo.objects.create(
-            started_at=start_timestamp,
-            completed_at=timezone.now(),
-            execution_log="\n".join(self.execution_log),
+        candidates = get_attachment_deletion_candidates(attachment_analysis)
+        unreferenced_kinds = ["attachment"] if candidates and not attachment_analysis.referenced_file_count else []
+        if include_icons:
+            icon_candidates = self._get_icon_deletion_candidates(icon_analysis)
+            if icon_candidates and not icon_analysis.referenced_file_count:
+                unreferenced_kinds.append("icon")
+            candidates += icon_candidates
+
+        if unreferenced_kinds:
+            error_message = _get_empty_database_error(unreferenced_kinds)
+            self._log(f"\n{error_message}")
+            return error_message
+
+        result = delete_orphan_files(
+            candidates=sorted(candidates, key=lambda candidate: candidate.name),
+            min_age=timedelta(hours=options["min_age_hours"]),
+            max_deletions=options["max_deletions"],
+            dry_run=dry_run,
+            log_function=self._log,
         )
+        return _get_error_message(result, options["max_deletions"])
+
+    def _get_icon_deletion_candidates(self, icon_analysis: IconAnalysis) -> list[DeletionCandidate]:
+        """Pick the icon files to delete, and report the orphan icons that are kept for being named after a code.
+
+        Args:
+            icon_analysis (IconAnalysis): Findings about the icon storage.
+
+        Returns:
+            list[DeletionCandidate]: The candidates.
+        """
+        code_named_icons = get_code_named_icons()
+        _report_flat_list(
+            log_function=self._log,
+            title=(
+                "Kept orphan icons (named after a device type code, so the map may show them for a device type "
+                "that has no icon of its own)"
+            ),
+            items=icon_analysis.orphan_icons & code_named_icons,
+        )
+        return get_icon_deletion_candidates(icon_analysis, code_named_icons)
 
     def _log(self, message: str, style=None) -> None:
         """Add message to execution log and output to STDOUT, potentially styled."""
-        self.stdout.write(message, style_func=style)
+        # The log first, so that the message is on record even if the output has stopped working
         self.execution_log.append(message)
+        self.stdout.write(message, style_func=style)
+
+
+@contextmanager
+def _sigterm_as_exception() -> Iterator[None]:
+    """Turn a termination signal into an exception for the duration of the block.
+
+    By default SIGTERM kills the process on the spot. Raising an exception instead lets the command store its
+    execution log before exiting, for example when a cron pod is stopped in the middle of a run.
+
+    Yields:
+        None
+
+    Raises:
+        SystemExit: Inside the block, when the process receives SIGTERM.
+    """
+
+    def _terminate(signum: int, _frame: Optional[FrameType]) -> None:
+        raise SystemExit(128 + signum)
+
+    try:
+        previous_handler = signal.signal(signal.SIGTERM, _terminate)
+    except ValueError:
+        # Signal handlers can only be set in the main thread. Elsewhere the command runs without this protection.
+        yield
+        return
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
+
+
+def _non_negative_int(value: str) -> int:
+    """Parse a command line value as a non-negative integer.
+
+    Args:
+        value (str): Raw command line value.
+
+    Returns:
+        int: The parsed value.
+
+    Raises:
+        ValueError: If the value is not an integer or is negative. argparse turns this into a usage error.
+    """
+    number = int(value)
+    if number < 0:
+        raise ValueError(f"{value} is negative")
+    return number
+
+
+def _get_mode_description(dry_run: bool, include_icons: bool) -> str:
+    """Describe what the run does, for the first line of the execution log.
+
+    Args:
+        dry_run (bool): Whether the run only tells what it would delete.
+        include_icons (bool): Whether the run covers also the orphan icons.
+
+    Returns:
+        str: The description.
+    """
+    kinds = "attachments and icons" if include_icons else "attachments"
+    if dry_run:
+        return f"Mode: dry run for orphan {kinds}, nothing is deleted"
+    return f"Mode: delete orphan {kinds}"
+
+
+def _get_empty_database_error(kinds: list[str]) -> str:
+    """Compose the error for a run where the database refers to none of the stored files of a kind to delete.
+
+    Every file of that kind then looks like an orphan. That is what a run connected to an empty or a wrong database
+    sees, and ``--max-deletions`` alone would not stop it from emptying a small storage.
+
+    Args:
+        kinds (list[str]): The kinds of files without any referenced file: "attachment", "icon" or both.
+
+    Returns:
+        str: The error message.
+    """
+    return (
+        f"Nothing is deleted: the database refers to none of the {' or '.join(kinds)} files in the storage, so "
+        "every such file looks like an orphan. Check that the command is connected to the right database."
+    )
+
+
+def _get_error_message(result: DeletionResult, max_deletions: int) -> str:
+    """Resolve the error that the run should fail with.
+
+    Args:
+        result (DeletionResult): Outcome of the run.
+        max_deletions (int): The largest number of files the run was allowed to delete.
+
+    Returns:
+        str: Error message, or an empty string when the run succeeded.
+    """
+    if result.limit_exceeded:
+        return (
+            f"Nothing is deleted: the run would delete more than {max_deletions} file(s). Check the report, and "
+            "rerun with a higher --max-deletions if the files really should be deleted."
+        )
+    errors = []
+    if result.failed:
+        errors.append(f"Deleting {len(result.failed)} orphan file(s) failed, see the execution log.")
+    if result.skipped_unknown_age:
+        errors.append(
+            f"The age of {len(result.skipped_unknown_age)} orphan file(s) could not be read from the storage, so "
+            "they were left alone, see the execution log."
+        )
+    return " ".join(errors)
 
 
 # Storage analysis
@@ -122,7 +443,7 @@ def _get_db_file_reference_map(*, icons: bool) -> tuple[dict[str, list[FileRefer
             continue
 
         prefixes.add(_get_file_field_prefix(field))
-        for db_entry in model.objects.all().only(field.name):
+        for db_entry in model._base_manager.only(field.name):
             file_val = getattr(db_entry, field.name)
             if file_val and file_val.name:
                 reference_map[file_val.name].append(
@@ -144,6 +465,7 @@ def _get_svg_icon_destinations() -> list[str]:
     ]
 
 
+@lru_cache(maxsize=None)
 def _get_file_fields() -> list[tuple[type[Model], FileField]]:
     """List every file field of every model.
 
@@ -179,6 +501,41 @@ def _normalize_name(name: str) -> str:
     """
     # Backslashes first: turning them into slashes can create doubled slashes and dot segments to clean up
     return posixpath.normpath(name.replace("\\", "/")).strip("./")
+
+
+def is_file_referenced(name: str) -> bool:
+    """Tell whether the database refers to a file right now.
+
+    Only the file fields that upload to the file's directory are queried, so the check is cheap enough to repeat
+    for every file. The names are compared the way the storage looks files up, see ``_normalize_name``. An icon
+    counts as referenced also when an icon row refers to its base name under another path, because the map and the
+    API find an icon by its base name.
+
+    Args:
+        name (str): Name of the file in its storage.
+
+    Returns:
+        bool: ``True`` if a database row refers to the file.
+    """
+    prefix = _get_file_prefix(name)
+    basename = posixpath.basename(name)
+    icon_destinations = _get_svg_icon_destinations()
+    is_icon = f"{prefix}/" in icon_destinations
+
+    for model, field in _get_file_fields():
+        field_is_icon = field.upload_to in icon_destinations
+        if not (is_icon and field_is_icon) and _get_file_field_prefix(field) != prefix:
+            continue
+        # Fetch the rows that may refer to the file, then compare the names the way the storage does
+        references = model._base_manager.filter(**{f"{field.name}__contains": basename})
+        normalized_references = {
+            _normalize_name(reference) for reference in references.values_list(field.name, flat=True)
+        }
+        if is_icon:
+            normalized_references = {posixpath.basename(reference) for reference in normalized_references}
+        if (basename if is_icon else name) in normalized_references:
+            return True
+    return False
 
 
 def analyze_default_storage_utilization(log_function: Callable = print) -> AttachmentAnalysis:
@@ -219,6 +576,7 @@ def analyze_default_storage_utilization(log_function: Callable = print) -> Attac
         storage=StorageAnalysis(all_files=default_storage_files, recognized_files=expected_attachments),
         orphan_attachments=orphan_attachments,
         dangling_attachments=dangling_attachment_map,
+        referenced_file_count=len(expected_attachments - orphan_attachments),
     )
 
 
@@ -316,14 +674,21 @@ def analyze_icon_storage_utilization(log_function: Callable = print) -> IconAnal
         if missing_sizes:
             missing_pngs_by_svg[svg_filename] = ", ".join(missing_sizes)
 
-    # Find PNGs without matching SVG
+    # Find PNGs without matching SVG, and PNGs whose SVG is an orphan
+    dangling_png_map: dict[str, str] = {}
+    orphan_icon_png_map: dict[str, str] = {}
     png_sizes = {PNG_PATTERN.match(png_filename)["size"] for png_filename in storage_pngs}
-    generated_pngs = {_get_png_name(svg_filename, size) for svg_filename in storage_svgs for size in png_sizes}
-    dangling_png_map: dict[str, str] = {
-        png_filename: _get_expected_svg(png_filename)
-        for png_filename in storage_pngs
-        if png_filename not in generated_pngs
-    }
+    # More than one SVG name can generate the same PNG name, so a PNG may have several SVGs
+    svgs_by_png: dict[str, set[str]] = defaultdict(set)
+    for svg_filename in storage_svgs:
+        for size in png_sizes:
+            svgs_by_png[_get_png_name(svg_filename, size)].add(svg_filename)
+    for png_filename in storage_pngs:
+        svg_filenames = svgs_by_png.get(png_filename, set())
+        if not svg_filenames:
+            dangling_png_map[png_filename] = _get_expected_svg(png_filename)
+        elif len(svg_filenames) == 1 and svg_filenames <= orphan_icons:
+            orphan_icon_png_map[png_filename] = next(iter(svg_filenames))
 
     # Report icon storage situation
     _report_flat_list(
@@ -355,12 +720,338 @@ def analyze_icon_storage_utilization(log_function: Callable = print) -> IconAnal
         storage=StorageAnalysis(all_files=icon_storage_files, recognized_files=storage_svgs | storage_pngs),
         orphan_icons=orphan_icons,
         dangling_icons=dangling_icon_map,
+        referenced_file_count=len(storage_svgs - orphan_icons),
         orphan_pngs=dangling_png_map,
         missing_pngs=missing_pngs_by_svg,
+        orphan_icon_pngs=orphan_icon_png_map,
     )
 
 
+# Deleting orphan files
+
+
+def get_code_named_icons() -> set[str]:
+    """Return the SVG icon names that are in use by naming convention, without a database reference.
+
+    For a device type that has no icon of its own, the map requests the icon named after the device type's code,
+    for example ``A1.svg``. Such an icon is in use even though no icon row refers to it. The map looks for the icons
+    of every kind of device type in the same directory, so each code is paired with every icon directory.
+
+    Returns:
+        set[str]: Names of the SVG icons in the icon storage that a device type's code points to.
+    """
+    codes: set[str] = set()
+    for model in _get_device_type_models():
+        codes.update(model._base_manager.values_list("code", flat=True))
+    return {f"{destination}{code}.svg" for destination in _get_svg_icon_destinations() for code in codes}
+
+
+def _get_device_type_models() -> list[type[Model]]:
+    """List the device type models, whose codes the map turns into icon names.
+
+    Returns:
+        list[type[Model]]: The models that have icons.
+    """
+    return [model for model in apps.get_models() if getattr(model, "SVG_ICON_DESTINATION", None)]
+
+
+def is_icon_code_named(svg_name: str) -> bool:
+    """Tell whether an SVG icon is named after a device type code right now.
+
+    This is the check of ``get_code_named_icons`` for a single icon, cheap enough to repeat right before the icon
+    is deleted. A device type may have been created while the earlier files were being deleted.
+
+    Args:
+        svg_name (str): Name of an SVG icon in the icon storage.
+
+    Returns:
+        bool: ``True`` if a device type has the icon's base name, without the extension, as its code.
+    """
+    code = posixpath.basename(svg_name).removesuffix(".svg")
+    return any(model._base_manager.filter(code=code).exists() for model in _get_device_type_models())
+
+
+def get_attachment_deletion_candidates(attachment_analysis: AttachmentAnalysis) -> list[DeletionCandidate]:
+    """Pick the attachment files that the command may remove: the orphan attachments.
+
+    Dangling references and odd files are left for a person to resolve.
+
+    Args:
+        attachment_analysis (AttachmentAnalysis): Findings about the default storage.
+
+    Returns:
+        list[DeletionCandidate]: The candidates.
+    """
+    return [
+        DeletionCandidate(storage_alias=DEFAULT_STORAGE_ALIAS, name=name, guard_name=name)
+        for name in attachment_analysis.orphan_attachments
+    ]
+
+
+def get_icon_deletion_candidates(icon_analysis: IconAnalysis, code_named_icons: set[str]) -> list[DeletionCandidate]:
+    """Pick the icon files that the command may remove with ``--include-icons``.
+
+    These are the orphan SVG icons with the PNG icons generated from them, and the PNG icons whose SVG icon no longer
+    exists. Dangling references, missing PNGs and odd files are left for a person to resolve.
+
+    Two kinds of icons are left out. A PNG icon whose name has ``.png`` also before the extension can come from more
+    than one SVG name, so it can't be tied reliably to one SVG icon. An icon named after a device type code may be
+    shown by the map without a database reference, and so are the PNG icons generated from it.
+
+    Args:
+        icon_analysis (IconAnalysis): Findings about the icon storage.
+        code_named_icons (set[str]): Names of the SVG icons that a device type's code points to.
+
+    Returns:
+        list[DeletionCandidate]: The candidates.
+    """
+    candidates = [
+        DeletionCandidate(storage_alias=ICON_STORAGE_ALIAS, name=name, guard_name=name)
+        for name in icon_analysis.orphan_icons - code_named_icons
+    ]
+    pngs = {**icon_analysis.orphan_icon_pngs, **icon_analysis.orphan_pngs}
+    candidates += [
+        DeletionCandidate(storage_alias=ICON_STORAGE_ALIAS, name=name, guard_name=svg_name)
+        for name, svg_name in pngs.items()
+        if svg_name not in code_named_icons and ".png" not in PNG_PATTERN.match(name)["filename"]
+    ]
+    return candidates
+
+
+def delete_orphan_files(
+    *,
+    candidates: list[DeletionCandidate],
+    min_age: timedelta,
+    max_deletions: int,
+    dry_run: bool = False,
+    log_function: Callable = print,
+) -> DeletionResult:
+    """Delete the given orphan files from their storages.
+
+    A file is left alone if the database refers to it again, or if it was modified within ``min_age``. Both guard
+    against deleting a file that is being uploaded while the command runs. A file is also left alone if the storage
+    fails to tell when it was modified, or would look it up under another name than its own, because deleting it
+    would then delete another file.
+
+    If more than ``max_deletions`` files remain after that, nothing is deleted. Failing to delete one file does not
+    stop the others from being deleted.
+
+    Args:
+        candidates (list[DeletionCandidate]): Files that were found to be orphans.
+        min_age (timedelta): Files modified more recently than this are skipped.
+        max_deletions (int): The largest number of files the run may delete.
+        dry_run (bool): When ``True``, nothing is deleted. The files go through the same checks, and the ones that
+            would be deleted are logged and returned as if they had been.
+        log_function (Callable): Function that receives the log lines.
+
+    Returns:
+        DeletionResult: What was deleted, skipped and failed.
+    """
+    min_age_hours = int(min_age.total_seconds() // 3600)
+    action = "Checking which orphan files would be deleted" if dry_run else "Deleting orphan files"
+    log_function(f"\n{action} (minimum age {min_age_hours} h, at most {max_deletions} file(s))...")
+    result = DeletionResult(
+        deleted=[],
+        failed={},
+        skipped_referenced=set(),
+        skipped_too_new=set(),
+        skipped_unsafe_name=set(),
+        skipped_unknown_age={},
+    )
+
+    # The analysis may be minutes old by now, so every candidate is checked again against the database
+    cutoff = timezone.now() - min_age
+    to_delete = [candidate for candidate in candidates if _is_deletable(candidate, cutoff, result)]
+
+    if len(to_delete) > max_deletions:
+        result.limit_exceeded = True
+        log_function(f"Would delete {len(to_delete)} file(s), which is more than the allowed {max_deletions}.")
+    elif dry_run:
+        result.deleted = [candidate.name for candidate in to_delete]
+        for name in result.deleted:
+            log_function(f"    Would delete {name}")
+    else:
+        _delete_files(to_delete, cutoff, result, log_function)
+
+    _report_deletion_result(log_function=log_function, result=result, dry_run=dry_run)
+    return result
+
+
+def _is_deletable(candidate: DeletionCandidate, cutoff: datetime, result: DeletionResult) -> bool:
+    """Tell whether a file may be deleted right now, recording the reason on the result if it may not.
+
+    Args:
+        candidate (DeletionCandidate): File to check.
+        cutoff (datetime): Timezone-aware moment the file must be older than.
+        result (DeletionResult): Result to record a skipped file on, updated in place.
+
+    Returns:
+        bool: ``True`` if the storage can address the file by its name, the database doesn't refer to the file and
+            the file is known to be old enough.
+    """
+    if candidate.name != _normalize_name(candidate.name):
+        # The storage would read and delete the file under its normalized name, which is another file
+        result.skipped_unsafe_name.add(candidate.name)
+        return False
+    is_icon = candidate.storage_alias == ICON_STORAGE_ALIAS
+    if is_file_referenced(candidate.guard_name) or (is_icon and is_icon_code_named(candidate.guard_name)):
+        result.skipped_referenced.add(candidate.name)
+        return False
+    try:
+        is_old_enough = _is_older_than(candidate, cutoff)
+    except Exception as error:
+        # Storage backends raise their own error types. A file that has vanished in the meantime needs no attention,
+        # but any other failure does, or a storage that fails every time would look like a run with nothing to do.
+        if _exists(storages[candidate.storage_alias], candidate.name):
+            result.skipped_unknown_age[candidate.name] = f"{type(error).__name__}: {error}"
+        return False
+    if not is_old_enough:
+        result.skipped_too_new.add(candidate.name)
+        return False
+    return True
+
+
+def _delete_files(
+    candidates: list[DeletionCandidate], cutoff: datetime, result: DeletionResult, log_function: Callable
+) -> None:
+    """Delete the files one at a time, logging and recording each outcome as it happens.
+
+    Each file is checked once more immediately before it is deleted, because deleting the files before it may have
+    taken minutes and the file may have been uploaded again in the meantime. Each file is deleted with its own
+    storage request and outside of any database transaction, so an interrupted run leaves nothing half-done: the
+    next run finds the remaining files again.
+
+    Args:
+        candidates (list[DeletionCandidate]): Files to delete.
+        cutoff (datetime): Timezone-aware moment the files must be older than.
+        result (DeletionResult): Result to record the deleted, failed and skipped files on, updated in place.
+        log_function (Callable): Function that receives the log lines.
+
+    Returns:
+        None
+    """
+    for candidate in candidates:
+        if not _is_deletable(candidate, cutoff, result):
+            continue
+        # Logged before deleting, so that the file is on record even if the run is stopped during the delete
+        log_function(f"    Deleting {candidate.name}")
+        try:
+            storages[candidate.storage_alias].delete(candidate.name)
+        except Exception as error:
+            result.failed[candidate.name] = f"{type(error).__name__}: {error}"
+            log_function(f"    Failed to delete {candidate.name} ({result.failed[candidate.name]})")
+        else:
+            result.deleted.append(candidate.name)
+
+
+def _is_older_than(candidate: DeletionCandidate, cutoff: datetime) -> bool:
+    """Tell whether a file was last modified before the cutoff.
+
+    For a PNG icon the SVG icon it was generated from must be that old too, if it exists. A freshly uploaded SVG
+    means that its PNG icons are being generated again, even while a PNG still carries its old modification time.
+
+    Args:
+        candidate (DeletionCandidate): File to check.
+        cutoff (datetime): Timezone-aware moment the file must be older than.
+
+    Returns:
+        bool: ``True`` if the file is older than the cutoff.
+
+    Raises:
+        Exception: Whatever the storage raises when it fails to tell a modification time.
+    """
+    storage = storages[candidate.storage_alias]
+    names = [candidate.name]
+    if candidate.guard_name != candidate.name and _exists(storage, candidate.guard_name):
+        names.append(candidate.guard_name)
+    modified_times = [_get_modified_time(storage, name) for name in names]
+    return all(modified_at <= cutoff for modified_at in modified_times)
+
+
+def _exists(storage: Storage, name: str) -> bool:
+    """Tell whether a file exists in a storage.
+
+    Args:
+        storage (Storage): Storage to look in.
+        name (str): Name of the file.
+
+    Returns:
+        bool: ``True`` if the file exists, or if the storage can't tell, which is the safe assumption here.
+    """
+    try:
+        return storage.exists(name)
+    except Exception:
+        return True
+
+
+def _get_modified_time(storage: Storage, name: str) -> datetime:
+    """Return the last modification time of a file in a storage.
+
+    Args:
+        storage (Storage): Storage that holds the file.
+        name (str): Name of the file.
+
+    Returns:
+        datetime: Timezone-aware modification time.
+
+    Raises:
+        Exception: Whatever the storage raises when it fails to tell the modification time.
+    """
+    modified_at = storage.get_modified_time(name)
+    if timezone.is_naive(modified_at):
+        modified_at = timezone.make_aware(modified_at)
+    return modified_at
+
+
 # Logging
+
+
+def _report_deletion_result(*, log_function: Callable, result: DeletionResult, dry_run: bool) -> None:
+    """Output what the run skipped, and how many files it deleted and failed to delete.
+
+    The deleted and failed files themselves are logged while deleting, so that they are on record even if the run
+    is stopped midway.
+
+    Args:
+        log_function (Callable): Function that receives the log lines.
+        result (DeletionResult): Outcome of the run.
+        dry_run (bool): Whether the run was a dry run, which deletes nothing.
+
+    Returns:
+        None
+    """
+    _report_flat_list(
+        log_function=log_function,
+        title="Skipped files (the database refers to them, or to their name as a device type code, again)",
+        items=result.skipped_referenced,
+    )
+    _report_flat_list(
+        log_function=log_function,
+        title="Skipped files (modified too recently)",
+        items=result.skipped_too_new,
+    )
+    _report_flat_list(
+        log_function=log_function,
+        title="Skipped files (the storage failed to tell when they were modified)",
+        items=[f"{name} ({error})" for name, error in sorted(result.skipped_unknown_age.items())],
+    )
+    _report_flat_list(
+        log_function=log_function,
+        title=(
+            "Skipped files (the storage finds another file under such a name, so the file has to be removed by hand)"
+        ),
+        items=result.skipped_unsafe_name,
+    )
+    skipped_count = (
+        len(result.skipped_referenced)
+        + len(result.skipped_too_new)
+        + len(result.skipped_unknown_age)
+        + len(result.skipped_unsafe_name)
+    )
+    if dry_run:
+        log_function(f"\nWould delete {len(result.deleted)} file(s), skipped {skipped_count}.")
+    else:
+        log_function(f"\nDeleted {len(result.deleted)} file(s), failed {len(result.failed)}, skipped {skipped_count}.")
 
 
 def _report_flat_list(*, log_function: Callable, title: str, items: list[str] | set[str]) -> None:
