@@ -3,7 +3,10 @@ from django.utils.translation import gettext_lazy as _
 
 
 class SearchOrphanFilesRunInfo(models.Model):
-    """Tracks the latest execution of the search_orphan_files management command."""
+    """Stores the execution log of each run of the clean_orphan_files management command.
+
+    The model is named after the command's earlier name, search_orphan_files.
+    """
 
     id = models.BigAutoField(primary_key=True)
     started_at = models.DateTimeField(
