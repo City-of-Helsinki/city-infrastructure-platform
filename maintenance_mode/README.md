@@ -10,6 +10,7 @@ This module provides a maintenance mode feature for the City Infrastructure Plat
 - **Superuser access**: Superusers can still access admin pages when maintenance mode is active
 - **503 Status Code**: Returns proper HTTP 503 Service Unavailable status when blocking requests
 - **Performance**: Middleware caches the maintenance mode status for 10 seconds to avoid excessive database queries
+- **Audit logging**: Changes to the configuration are recorded in the audit log
 
 ## Components
 
@@ -93,6 +94,27 @@ maintenance.message_en = "We'll be back soon!"
 maintenance.save()
 ```
 
+Changes made in code or in the Django shell are recorded in the audit log, but without the user who made them. Wrap the
+change in `set_actor` to record the user. `updated_by` is set automatically only in the admin, so set it here as well:
+
+```python
+from auditlog.context import set_actor
+
+from maintenance_mode.models import MaintenanceMode
+from users.models import User
+
+user = User.objects.get(username="my_username")
+maintenance = MaintenanceMode.get_instance()
+
+with set_actor(user):
+    maintenance.is_active = True
+    maintenance.updated_by = user
+    maintenance.save()
+```
+
+Updates that bypass `save()` are not recorded in the audit log: `MaintenanceMode.objects.update(...)`, and `loaddata` when
+the row already exists.
+
 ## Technical Details
 
 ### Database Constraint
@@ -102,7 +124,7 @@ The model uses a `CheckConstraint` to ensure only one row exists:
 ```python
 constraints = [
     models.CheckConstraint(
-        check=models.Q(id=1),
+        condition=models.Q(id=1),
         name="only_one_maintenance_mode_row",
     ),
 ]
