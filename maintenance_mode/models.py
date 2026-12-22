@@ -68,6 +68,8 @@ class MaintenanceMode(models.Model):
         # Always use force_update if a row exists to avoid INSERT attempts
         if MaintenanceMode.objects.filter(pk=1).exists():
             kwargs["force_update"] = True
+            # auditlog does not log updates of instances that are still marked as new
+            self._state.adding = False
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

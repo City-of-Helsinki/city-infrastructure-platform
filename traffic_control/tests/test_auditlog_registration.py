@@ -6,6 +6,7 @@ from auditlog.registry import auditlog
 from django.db import models
 
 from city_furniture.models import FurnitureSignpostRealOperation
+from maintenance_mode.models import MaintenanceMode
 from map.models import FeatureTypeEditMapping, IconDrawingConfig, Layer
 from traffic_control.models import (
     GroupOperationalArea,
@@ -39,6 +40,7 @@ from users.models import User, UserDeactivationStatus
         Layer,
         FeatureTypeEditMapping,
         IconDrawingConfig,
+        MaintenanceMode,
     ],
 )
 def test_model_is_registered_in_auditlog(model: type[models.Model]) -> None:

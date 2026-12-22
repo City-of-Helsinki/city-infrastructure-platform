@@ -14,15 +14,6 @@ def regular_user(db, django_user_model):
     return django_user_model.objects.create_user(username="regular", password="testpass123")
 
 
-@pytest.fixture
-def maintenance_mode(db):
-    """Get or create maintenance mode instance and reset to inactive"""
-    maintenance = MaintenanceMode.get_instance()
-    maintenance.is_active = False
-    maintenance.save()
-    return maintenance
-
-
 @pytest.mark.django_db
 class TestMaintenanceModeMiddleware:
     """Test the maintenance mode middleware"""
