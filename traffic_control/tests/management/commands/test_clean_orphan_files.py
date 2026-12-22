@@ -48,7 +48,7 @@ def test_no_problems_detected(monkeypatch):
     AdditionalSignPlanFile.objects.create(additional_sign_plan=plan, file="planfiles/additional_sign/file1.pdf")
     TrafficControlDeviceTypeIcon.objects.create(file="icons/traffic_control_device_type/svg/icon.svg")
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     assert SearchOrphanFilesRunInfo.objects.exists()
     log = _latest_log()
@@ -76,7 +76,7 @@ def test_orphan_and_dangling_attachments(monkeypatch):
     )
     AdditionalSignPlanFile.objects.create(additional_sign_plan=plan, file="planfiles/additional_sign/valid.pdf")
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     log = _latest_log()
 
@@ -106,7 +106,7 @@ def test_orphan_and_dangling_icons(monkeypatch):
         file="icons/traffic_control_device_type/svg/dangling.svg"
     )
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     log = _latest_log()
 
@@ -133,7 +133,7 @@ def test_missing_and_orphan_pngs(monkeypatch):
 
     TrafficControlDeviceTypeIcon.objects.create(file="icons/traffic_control_device_type/svg/valid.svg")
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     log = _latest_log()
 
@@ -160,7 +160,7 @@ def test_odd_files(monkeypatch):
     monkeypatch.setattr(storages["default"], "list_all", default_files, raising=False)
     monkeypatch.setattr(storages["icons"], "list_all", icon_files, raising=False)
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     log = _latest_log()
 
@@ -200,7 +200,7 @@ def test_report_matches_names_the_way_the_storage_does(monkeypatch, name_in_data
     _patch_listings(monkeypatch, default=["planfiles/additional_sign/report"])
     AdditionalSignPlanFile.objects.create(additional_sign_plan=AdditionalSignPlanFactory(), file=name_in_database)
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     assert "Orphan attachments" not in _latest_log()
 
@@ -218,7 +218,7 @@ def test_report_icon_referenced_by_its_base_name_is_not_an_orphan(monkeypatch):
     )
     TrafficControlDeviceTypeIcon.objects.create(file="A1.svg")
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     log = _latest_log()
     assert "Orphan icons" not in log
@@ -238,7 +238,7 @@ def test_report_follows_the_png_naming_of_the_generator(monkeypatch):
     )
     TrafficControlDeviceTypeIcon.objects.create(file="icons/traffic_control_device_type/svg/a.svg.svg")
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     log = _latest_log()
     assert "Missing PNGs" not in log
@@ -259,7 +259,7 @@ def test_report_icon_like_files_that_are_not_icons_are_odd_files(monkeypatch, ic
     """A file is an icon only if it is in an icon model's directory and its whole name has the form of an icon."""
     _patch_listings(monkeypatch, icons=icon_files)
 
-    call_command("search_orphan_files")
+    call_command("clean_orphan_files")
 
     log = _latest_log()
     assert "Odd files" in log
