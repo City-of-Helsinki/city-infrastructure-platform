@@ -19,3 +19,19 @@ def user(db: None) -> User:
     auth_user.set_password(USER_PASSWORD)
     auth_user.save()
     return auth_user
+
+
+@pytest.fixture
+def superuser(user: User) -> User:
+    """Makes the shared user a superuser, so that permissions do not limit its requests.
+
+    Args:
+        user (User): The user from the user fixture.
+
+    Returns:
+        User: The same user as a superuser.
+    """
+    user.is_staff = True
+    user.is_superuser = True
+    user.save()
+    return user

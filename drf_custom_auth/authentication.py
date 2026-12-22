@@ -3,9 +3,12 @@
 from typing import Optional, Tuple
 
 from auditlog.context import auditlog_value
+from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from helusers.oidc import ApiTokenAuthentication
 from rest_framework.authentication import BasicAuthentication, TokenAuthentication
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
 from users.models import User
@@ -100,5 +103,38 @@ class LastApiUseTokenAuthentication(LastApiUseMixin, TokenAuthentication):
     """TokenAuthentication subclass that updates last_api_use on successful authentication."""
 
 
-class AuditLoggedApiTokenAuthentication(AuditLogActorMixin, ApiTokenAuthentication):
-    """OIDC ApiTokenAuthentication subclass that sets the audit log actor on successful authentication."""
+class ActiveUserApiTokenAuthentication(ApiTokenAuthentication):
+    """OIDC ApiTokenAuthentication subclass that rejects inactive users.
+
+    ApiTokenAuthentication does not check whether the user is active, unlike DRF's token and basic authentication.
+    """
+
+    def authenticate(self, request: Request) -> Optional[Tuple]:
+        """Authenticates the request and rejects an inactive user.
+
+        ApiTokenAuthentication updates the user from the token and saves last_api_use, which also deletes the user's
+        deactivation status. The transaction rolls these changes back when the user is rejected, also in views that
+        opt out of ATOMIC_REQUESTS.
+
+        Args:
+            request (Request): The incoming DRF request.
+
+        Returns:
+            Optional[Tuple]: Tuple of (user, auth) on success, or None if authentication was not attempted.
+
+        Raises:
+            AuthenticationFailed: If the user is inactive.
+        """
+        if self.get_jwt_value(request) is None:
+            # Not an OIDC request, so do not create a needless savepoint
+            return None
+        with transaction.atomic():
+            result = super().authenticate(request)
+            if result is not None and not result[0].is_active:
+                # The same message as in DRF's token and basic authentication, translated by DRF's own catalogs
+                raise AuthenticationFailed(_("User inactive or deleted."))
+        return result
+
+
+class AuditLoggedApiTokenAuthentication(AuditLogActorMixin, ActiveUserApiTokenAuthentication):
+    """OIDC authentication that rejects inactive users and sets the audit log actor for accepted users."""
