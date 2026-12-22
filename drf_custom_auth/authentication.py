@@ -6,6 +6,7 @@ from auditlog.context import auditlog_value
 from django.utils import timezone
 from helusers.oidc import ApiTokenAuthentication
 from rest_framework.authentication import BasicAuthentication, TokenAuthentication
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
 from users.models import User
@@ -101,4 +102,24 @@ class LastApiUseTokenAuthentication(LastApiUseMixin, TokenAuthentication):
 
 
 class AuditLoggedApiTokenAuthentication(AuditLogActorMixin, ApiTokenAuthentication):
-    """OIDC ApiTokenAuthentication subclass that sets the audit log actor on successful authentication."""
+    """OIDC ApiTokenAuthentication subclass that rejects inactive users and sets the audit log actor.
+
+    ApiTokenAuthentication does not check whether the user is active, unlike DRF's token and basic authentication.
+    """
+
+    def on_authenticated(self, user: User) -> None:
+        """Rejects an inactive user, or sets the audit log actor.
+
+        ApiTokenAuthentication has already saved last_api_use, which also deletes the user's deactivation status.
+        ATOMIC_REQUESTS rolls these changes back when the request is rejected, so views that use this class must not
+        opt out of it.
+
+        Args:
+            user (User): The authenticated user.
+
+        Raises:
+            AuthenticationFailed: If the user is inactive.
+        """
+        if not user.is_active:
+            raise AuthenticationFailed("User inactive or deleted.")
+        super().on_authenticated(user)
