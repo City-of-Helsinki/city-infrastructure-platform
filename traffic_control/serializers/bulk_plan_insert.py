@@ -1,8 +1,6 @@
 import graphlib
 from collections import defaultdict
-from typing import Any
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models, transaction
 from rest_framework import serializers
 from rest_framework.settings import api_settings
@@ -354,7 +352,12 @@ class BulkPlanInputSerializer(serializers.Serializer):
                     created_objects_by_pk[instance.pk] = instance
                 except Exception as e:
                     # Allow errors to pile up for a comprehensive error response
-                    errors[object_type][object_index] = self._get_error_detail(e)
+                    error_detail = (
+                        e.detail
+                        if isinstance(e, serializers.ValidationError)
+                        else {api_settings.NON_FIELD_ERRORS_KEY: [str(e)]}
+                    )
+                    errors[object_type][object_index] = error_detail
 
             # Check if we have errors and return them if any, reshaping error map to conform to input data structure
             cleaned_errors = self._reshape_and_filter_errors_map(errors)
@@ -399,25 +402,6 @@ class BulkPlanInputSerializer(serializers.Serializer):
 
         user = self.context["request"].user
         return object_serializer.create({**object_data, "created_by": user, "updated_by": user})
-
-    @staticmethod
-    def _get_error_detail(error: Exception) -> Any:
-        """Map an error raised while creating an object to the error detail of the response.
-
-        Args:
-            error (Exception): The error raised while creating the object.
-
-        Returns:
-            Any: The errors of a validation error: keyed by field when it holds a dict of errors, and under
-                the non-field errors key when a Django validation error holds only messages. Any other error
-                as its text under the non-field errors key.
-        """
-        if isinstance(error, DjangoValidationError):
-            # Raised by model validation in save(); keep its errors keyed by field
-            return serializers.as_serializer_error(error)
-        if isinstance(error, serializers.ValidationError):
-            return error.detail
-        return {api_settings.NON_FIELD_ERRORS_KEY: [str(error)]}
 
     def _stub_errors_map(self, validated_data):
         """Pre-allocate DRF-style error lists. Single-value fields are also treated as lists."""

@@ -1,10 +1,9 @@
 import json
 
 import pytest
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import Client
 from django.urls import reverse
-from rest_framework import serializers, status
+from rest_framework import status
 from rest_framework.settings import api_settings
 
 from traffic_control.enums import DeviceTypeTargetModel
@@ -18,7 +17,6 @@ from traffic_control.models import (
     TrafficSignPlan,
 )
 from traffic_control.models.mount import PORTAL_MOUNT_TYPE_CODE
-from traffic_control.serializers.bulk_plan_insert import BulkPlanInputSerializer
 from traffic_control.services.traffic_sign import traffic_sign_plan_replace
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
@@ -589,7 +587,11 @@ def test_plan_bulk_insert_keeps_decision_url_without_diary_number(admin_client):
 
 @pytest.mark.django_db
 def test_plan_bulk_insert_rejects_portal_type_on_non_portal_mount_plan(admin_client: Client, owner: Owner) -> None:
-    """A mount plan with a portal type that is not a portal is reported under its field, and nothing is created."""
+    """A mount plan with a portal type that is not a portal is rejected, and nothing is created.
+
+    The error comes in the format that the endpoint has for every error raised while creating an object: its text
+    under the non-field errors key. API clients rely on that format.
+    """
     response = _post_insert_plan_bulk(
         admin_client,
         mount_plans=[
@@ -604,7 +606,9 @@ def test_plan_bulk_insert_rejects_portal_type_on_non_portal_mount_plan(admin_cli
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert response.json() == {
-        "mount_plans": [{"portal_type": ["Portal type can only be set when the mount type is Portal."]}]
+        "mount_plans": [
+            {NON_FIELD_ERRORS: ["{'portal_type': ['Portal type can only be set when the mount type is Portal.']}"]}
+        ]
     }
     assert not MountPlan.objects.exists()
     assert not Plan.objects.exists()
@@ -631,12 +635,12 @@ def test_plan_bulk_insert_accepts_portal_type_on_portal_mount_plan(admin_client:
 
 
 @pytest.mark.django_db
-def test_plan_bulk_insert_reports_plain_validation_error_as_its_message(
+def test_plan_bulk_insert_keeps_error_format_of_plain_validation_error(
     admin_client: Client, owner: Owner, traffic_sign_device_type: TrafficControlDeviceType
 ) -> None:
-    """A validation error without fields is reported as its message, and not as the text of a Python list.
+    """A validation error raised while creating an object is reported as its text, list brackets included.
 
-    The error of replacing an already replaced plan is the one of these that a request can cause, for any object type.
+    API clients rely on this format, so it must not change. Replacing an already replaced plan is such an error.
     """
     already_replaced = TrafficSignPlanFactory.create()
     traffic_sign_plan_replace(old=already_replaced, new=TrafficSignPlanFactory.create())
@@ -654,21 +658,5 @@ def test_plan_bulk_insert_reports_plain_validation_error_as_its_message(
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert response.json() == {
-        "traffic_sign_plans": [{NON_FIELD_ERRORS: ["Cannot replace a device plan that is already replaced"]}]
+        "traffic_sign_plans": [{NON_FIELD_ERRORS: ["['Cannot replace a device plan that is already replaced']"]}]
     }
-
-
-@pytest.mark.parametrize(
-    ("error", "expected"),
-    (
-        (DjangoValidationError({"portal_type": ["Not allowed."]}), {"portal_type": ["Not allowed."]}),
-        (DjangoValidationError("Not allowed."), {NON_FIELD_ERRORS: ["Not allowed."]}),
-        (DjangoValidationError(["First.", "Second."]), {NON_FIELD_ERRORS: ["First.", "Second."]}),
-        (serializers.ValidationError({"owner": ["Unknown owner."]}), {"owner": ["Unknown owner."]}),
-        (ValueError("Something broke."), {NON_FIELD_ERRORS: ["Something broke."]}),
-    ),
-    ids=("django_field_errors", "django_message", "django_messages", "drf_validation_error", "other_error"),
-)
-def test_bulk_plan_insert_get_error_detail(error: Exception, expected: dict[str, list[str]]) -> None:
-    """Validation errors keep their own errors, and any other error is reported as its text."""
-    assert BulkPlanInputSerializer._get_error_detail(error) == expected
