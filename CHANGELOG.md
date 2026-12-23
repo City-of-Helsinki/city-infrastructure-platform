@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.56.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.55.0...city-infrastructure-platform-v1.56.0) (2026-12-23)
+
+
+### Features
+
+* Add helper scripts for git worktrees with own databases ([8273ad1](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/8273ad1624456f61d9174bb1fd779b8348b149b2))
+* Add read-only API endpoint for device type tags ([b6c8305](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/b6c83059ac09d13e686345eb6bf0c9d2b69e0e18))
+
+
+### Bug Fixes
+
+* Log the actor of OIDC requests and set the creator in bulk plan insert ([e287e30](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/e287e30dc681d559c1d15bac5881648bf3933057))
+* Set the audit log actor only in authentication ([f34f7df](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/f34f7df447469f06f63e467d40eba15b16881841))
+* Skip operational area saves when only updated_date changed ([001893a](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/001893acf86fa025bbb23eb9a3c57b90533a5469))
+* **users:** Show users without a name or email by username ([50ac0d7](https://github.com/City-of-Helsinki/city-infrastructure-platform/commit/50ac0d7680291422aad843b7f2ce3ef65d899228))
+
 ## [1.55.0](https://github.com/City-of-Helsinki/city-infrastructure-platform/compare/city-infrastructure-platform-v1.54.0...city-infrastructure-platform-v1.55.0) (2026-12-14)
 
 
