@@ -171,6 +171,27 @@ class BulkPlanInputSerializerMountPlanItem(MountPlanInputSerializer):
             "portal_type",
         )
 
+    def validate(self, attrs: dict) -> dict:
+        """Check the portal type rule, so that its error is reported under the field.
+
+        The rule is also checked when the mount plan is saved, but an error raised there is reported as text under
+        the non-field errors key, as is every error raised while creating an object.
+
+        Args:
+            attrs (dict): Validated field values of the mount plan.
+
+        Returns:
+            dict: The validated field values.
+
+        Raises:
+            django.core.exceptions.ValidationError: If a portal type is given for a mount plan that is not a
+                portal. The serializer reports it as a validation error of the portal type field.
+        """
+        attrs = super().validate(attrs)
+        mount_plan = self.Meta.model(mount_type=attrs.get("mount_type"), portal_type=attrs.get("portal_type"))
+        mount_plan.validate_portal_type()
+        return attrs
+
 
 class BulkPlanInputSerializerPlanItem(PlanSerializer):
     id = serializers.UUIDField(required=True)

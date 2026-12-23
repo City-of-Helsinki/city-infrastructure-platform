@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from django.test import Client
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.settings import api_settings
@@ -9,16 +10,21 @@ from traffic_control.enums import DeviceTypeTargetModel
 from traffic_control.models import (
     AdditionalSignPlan,
     MountPlan,
+    Owner,
     Plan,
     SignpostPlan,
     TrafficControlDeviceType,
     TrafficSignPlan,
 )
+from traffic_control.models.mount import PORTAL_MOUNT_TYPE_CODE
+from traffic_control.services.traffic_sign import traffic_sign_plan_replace
 from traffic_control.tests.factories import (
     AdditionalSignPlanFactory,
     MountPlanFactory,
+    MountTypeFactory,
     OwnerFactory,
     PlanFactory,
+    PortalTypeFactory,
     SignpostPlanFactory,
     TrafficSignPlanFactory,
 )
@@ -577,3 +583,74 @@ def test_plan_bulk_insert_keeps_decision_url_without_diary_number(admin_client):
     plan = Plan.objects.get(pk=DEFAULT_PLAN_ID)
     assert plan.decision_url == given_decision_url
     assert not plan.diary_number
+
+
+@pytest.mark.django_db
+def test_plan_bulk_insert_rejects_portal_type_on_non_portal_mount_plan(admin_client: Client, owner: Owner) -> None:
+    """A mount plan with a portal type that is not a portal is reported under its field, and nothing is created."""
+    response = _post_insert_plan_bulk(
+        admin_client,
+        mount_plans=[
+            mount_plan_payload(
+                owner=owner.pk,
+                mount_type=MountTypeFactory(code="WALL").pk,
+                portal_type=PortalTypeFactory().pk,
+            )
+        ],
+        plan=plan_payload(),
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {
+        "mount_plans": [{"portal_type": ["Portal type can only be set when the mount type is Portal."]}]
+    }
+    assert not MountPlan.objects.exists()
+    assert not Plan.objects.exists()
+
+
+@pytest.mark.django_db
+def test_plan_bulk_insert_accepts_portal_type_on_portal_mount_plan(admin_client: Client, owner: Owner) -> None:
+    """A portal mount plan is created with its portal type."""
+    portal_type = PortalTypeFactory()
+    response = _post_insert_plan_bulk(
+        admin_client,
+        mount_plans=[
+            mount_plan_payload(
+                owner=owner.pk,
+                mount_type=MountTypeFactory(code=PORTAL_MOUNT_TYPE_CODE).pk,
+                portal_type=portal_type.pk,
+            )
+        ],
+        plan=plan_payload(),
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert MountPlan.objects.get().portal_type == portal_type
+
+
+@pytest.mark.django_db
+def test_plan_bulk_insert_keeps_error_format_of_plain_validation_error(
+    admin_client: Client, owner: Owner, traffic_sign_device_type: TrafficControlDeviceType
+) -> None:
+    """A validation error raised while creating an object is reported as its text, list brackets included.
+
+    API clients rely on this format, so it must not change. Replacing an already replaced plan is such an error.
+    """
+    already_replaced = TrafficSignPlanFactory.create()
+    traffic_sign_plan_replace(old=already_replaced, new=TrafficSignPlanFactory.create())
+
+    response = _post_insert_plan_bulk(
+        admin_client,
+        plan=plan_payload(),
+        mount_plans=[mount_plan_payload(owner=owner.pk)],
+        traffic_sign_plans=[
+            traffic_sign_plan_payload(
+                device_type=traffic_sign_device_type.pk, owner=owner.pk, replaces=already_replaced.pk
+            )
+        ],
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {
+        "traffic_sign_plans": [{NON_FIELD_ERRORS: ["['Cannot replace a device plan that is already replaced']"]}]
+    }
