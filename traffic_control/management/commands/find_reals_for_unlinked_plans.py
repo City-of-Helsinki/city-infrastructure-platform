@@ -2,6 +2,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from auditlog.context import set_actor
 from django.core.management.base import CommandError, CommandParser
 
 from command_tracker.management.trackable_command import TrackableCommand
@@ -21,6 +22,7 @@ from traffic_control.services.plan_real_matching import (
 )
 from traffic_control.services.signpost_matching import list_signpost_candidates, SignpostPlanCandidates
 from traffic_control.utils.csv_export import line_wkt, metres, write_csv
+from users.utils import get_system_user
 
 DEFAULT_OUTPUT_DIR = "plan_real_matching_results"
 MATCHES_FILE = "unlinked_plan_matches.csv"
@@ -81,19 +83,20 @@ class Command(TrackableCommand):
             raise CommandError("Give --match, --match-mounts or --list-signposts.")
 
         output_dir = Path(options["output_dir"])
-        matches: list[PlanMatch] | None = None
-        if options["match"]:
-            matches = match_unlinked_plans()
-            self._write_matches(matches, output_dir / MATCHES_FILE)
-        if options["match_mounts"]:
-            if matches is None:
+        with set_actor(get_system_user()):
+            matches: list[PlanMatch] | None = None
+            if options["match"]:
                 matches = match_unlinked_plans()
-            votes = new_mount_votes(matches)
-            self._write_mount_matches(
-                derive_mount_links(existing_mount_votes(), votes), output_dir / MOUNT_MATCHES_FILE
-            )
-        if options["list_signposts"]:
-            self._write_signpost_candidates(list_signpost_candidates(), output_dir / SIGNPOST_CANDIDATES_FILE)
+                self._write_matches(matches, output_dir / MATCHES_FILE)
+            if options["match_mounts"]:
+                if matches is None:
+                    matches = match_unlinked_plans()
+                votes = new_mount_votes(matches)
+                self._write_mount_matches(
+                    derive_mount_links(existing_mount_votes(), votes), output_dir / MOUNT_MATCHES_FILE
+                )
+            if options["list_signposts"]:
+                self._write_signpost_candidates(list_signpost_candidates(), output_dir / SIGNPOST_CANDIDATES_FILE)
 
     def _write_signpost_candidates(self, plans: list[SignpostPlanCandidates], output: Path) -> None:
         """Write the candidate reals of unlinked signpost plans to a CSV file, one row per candidate.

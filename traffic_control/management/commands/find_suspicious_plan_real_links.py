@@ -2,6 +2,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from auditlog.context import set_actor
 from django.core.management.base import CommandParser
 
 from command_tracker.management.trackable_command import TrackableCommand
@@ -11,6 +12,7 @@ from traffic_control.services.plan_real_link_checks import (
     SuspiciousLink,
 )
 from traffic_control.utils.csv_export import line_wkt, metres, write_csv
+from users.utils import get_system_user
 
 DEFAULT_OUTPUT_DIR = "plan_real_matching_results"
 SUSPICIOUS_LINKS_FILE = "suspicious_plan_real_links.csv"
@@ -41,9 +43,10 @@ class Command(TrackableCommand):
             args: Positional arguments.
             options: Command options.
         """
-        links = find_suspicious_links()
-        output = Path(options["output_dir"]) / SUSPICIOUS_LINKS_FILE
-        self._write_links(links, output)
+        with set_actor(get_system_user()):
+            links = find_suspicious_links()
+            output = Path(options["output_dir"]) / SUSPICIOUS_LINKS_FILE
+            self._write_links(links, output)
 
     def _write_links(self, links: list[SuspiciousLink], output: Path) -> None:
         """Write the suspicious links to a CSV file and print counts.
