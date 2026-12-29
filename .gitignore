@@ -49,6 +49,7 @@ download-batch-realfiles/
 .scrapy
 .spyderproject
 .tox/
+.venv/
 __pycache__/
 _build
 bower_components
