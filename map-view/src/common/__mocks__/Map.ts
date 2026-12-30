@@ -5,6 +5,7 @@ const mockSetVisibleBasemap = vi.fn();
 const mockSetOverlayVisible = vi.fn();
 const mockUpdateIconSettings = vi.fn();
 const mockSetRealPlanDistanceThreshold = vi.fn();
+const mockUpdateMarkerSettings = vi.fn();
 const mockInspectFeature = vi.fn().mockResolvedValue(null);
 const mockExitInspectMode = vi.fn();
 const mockClearPlanRealDiffVectorLayer = vi.fn();
@@ -22,6 +23,7 @@ const mockMap = {
   setOverlayVisible: mockSetOverlayVisible,
   updateIconSettings: mockUpdateIconSettings,
   setRealPlanDistanceThreshold: mockSetRealPlanDistanceThreshold,
+  updateMarkerSettings: mockUpdateMarkerSettings,
   inspectFeature: mockInspectFeature,
   exitInspectMode: mockExitInspectMode,
   clearPlanRealDiffVectorLayer: mockClearPlanRealDiffVectorLayer,

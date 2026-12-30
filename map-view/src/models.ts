@@ -40,7 +40,6 @@ export interface MapConfig {
   traffic_sign_icons_url: string;
   address_search_base_url: string;
   featureTypeEditNameMapping: Record<string, string>;
-  realPlanDistanceThreshold: number;
   icon_scale: number;
   icon_type: string;
   icon_size: number;
@@ -50,7 +49,8 @@ export interface FeatureProperties {
   id: string;
   geometry: Point;
   txt: string;
-  direction: string;
+  /** Degrees, null when not set. Missing from feature types that have no direction. */
+  direction?: number | null;
   value: number;
   device_type_code: string;
   device_type_icon: string;

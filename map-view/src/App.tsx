@@ -27,6 +27,8 @@ const ICON_SCALE_STORAGE_KEY = "mapview_icon_scale";
 const ICON_TYPE_STORAGE_KEY = "mapview_icon_type";
 const ICON_SIZE_STORAGE_KEY = "mapview_icon_size";
 const REAL_PLAN_DISTANCE_THRESHOLD_STORAGE_KEY = "real_plan_distance_threshold";
+const SHOW_DIRECTION_STORAGE_KEY = "mapview_show_direction";
+const SHOW_REAL_EXISTENCE_STORAGE_KEY = "mapview_show_real_existence";
 
 interface InspectState {
   /** Overlay layer identifier from the URL */
@@ -39,11 +41,14 @@ interface DisplaySettings {
   iconType: string;
   iconSize: IconSize;
   realPlanDistanceThreshold: number;
+  showDirection: boolean;
+  showRealExistence: boolean;
 }
 
 /**
- * Read icon and plan/real distance threshold settings saved in localStorage.
- * Missing or invalid values fall back to the map config defaults (threshold falls back to 0).
+ * Read icon, marker visibility and plan/real distance threshold settings saved in localStorage.
+ * Missing or invalid values fall back to the map config defaults (threshold falls back to 0,
+ * markers are shown).
  *
  * @returns Validated settings
  */
@@ -65,6 +70,9 @@ function loadSavedSettings(config: MapConfig): DisplaySettings {
     iconType: type === "svg" || type === "png" ? type : config.icon_type,
     iconSize: [32, 64, 128, 256].includes(size) ? (size as IconSize) : (config.icon_size as IconSize),
     realPlanDistanceThreshold: !Number.isNaN(threshold) && threshold >= 0 ? threshold : 0,
+    // Shown unless explicitly turned off
+    showDirection: localStorage.getItem(SHOW_DIRECTION_STORAGE_KEY) !== "false",
+    showRealExistence: localStorage.getItem(SHOW_REAL_EXISTENCE_STORAGE_KEY) !== "false",
   };
 }
 
@@ -115,6 +123,8 @@ const App = () => {
   const [iconType, setIconType] = useState<string>("svg");
   const [iconSize, setIconSize] = useState<IconSize>(128);
   const [realPlanDistanceThreshold, setRealPlanDistanceThreshold] = useState<number>(0);
+  const [showDirection, setShowDirection] = useState<boolean>(true);
+  const [showRealExistence, setShowRealExistence] = useState<boolean>(true);
   const [visibleOverlays, setVisibleOverlays] = useState<OverlayVisibility>({});
   const [inspect, setInspect] = useState<InspectState | null>(null);
   // True while the inspected feature is loading; cleared if the user leaves inspect mode before it has loaded
@@ -131,12 +141,17 @@ const App = () => {
       setIconType(settings.iconType);
       setIconSize(settings.iconSize);
       setRealPlanDistanceThreshold(settings.realPlanDistanceThreshold);
+      setShowDirection(settings.showDirection);
+      setShowRealExistence(settings.showRealExistence);
+
+      // Apply loaded settings before the asynchronous initialization. The settings can already be changed
+      // while the map is initializing, and applying them afterwards would overwrite those changes.
+      Map.updateIconSettings(settings.iconScale, settings.iconType, settings.iconSize);
+      Map.setRealPlanDistanceThreshold(settings.realPlanDistanceThreshold);
+      Map.updateMarkerSettings(settings.showDirection, settings.showRealExistence);
 
       await Map.initialize(mapId, config);
 
-      // Apply loaded settings to map after initialization
-      Map.updateIconSettings(settings.iconScale, settings.iconType, settings.iconSize);
-      Map.setRealPlanDistanceThreshold(settings.realPlanDistanceThreshold);
       Map.registerFeatureInfoCallback((newFeatures: Feature[]) => setFeatures(newFeatures));
       Map.registerOngoingFeatureFetchesCallback((fetches: Set<string>) => {
         setOngoingFeatureFetches(new Set(fetches));
@@ -249,18 +264,35 @@ const App = () => {
     Map.setRealPlanDistanceThreshold(threshold);
   };
 
+  const handleShowDirectionChange = (show: boolean) => {
+    setShowDirection(show);
+    localStorage.setItem(SHOW_DIRECTION_STORAGE_KEY, show.toString());
+    Map.updateMarkerSettings(show, showRealExistence);
+  };
+
+  const handleShowRealExistenceChange = (show: boolean) => {
+    setShowRealExistence(show);
+    localStorage.setItem(SHOW_REAL_EXISTENCE_STORAGE_KEY, show.toString());
+    Map.updateMarkerSettings(showDirection, show);
+  };
+
   const handleResetSettings = () => {
     if (!mapConfig) return;
     localStorage.removeItem(ICON_SCALE_STORAGE_KEY);
     localStorage.removeItem(ICON_TYPE_STORAGE_KEY);
     localStorage.removeItem(ICON_SIZE_STORAGE_KEY);
     localStorage.removeItem(REAL_PLAN_DISTANCE_THRESHOLD_STORAGE_KEY);
+    localStorage.removeItem(SHOW_DIRECTION_STORAGE_KEY);
+    localStorage.removeItem(SHOW_REAL_EXISTENCE_STORAGE_KEY);
     setIconScale(mapConfig.icon_scale);
     setIconType(mapConfig.icon_type);
     setIconSize(mapConfig.icon_size as IconSize);
-    setRealPlanDistanceThreshold(mapConfig.realPlanDistanceThreshold);
+    setRealPlanDistanceThreshold(0);
     Map.updateIconSettings(mapConfig.icon_scale, mapConfig.icon_type, mapConfig.icon_size as IconSize);
     Map.setRealPlanDistanceThreshold(0);
+    setShowDirection(true);
+    setShowRealExistence(true);
+    Map.updateMarkerSettings(true, true);
   };
 
   return (
@@ -327,11 +359,15 @@ const App = () => {
               iconType={iconType}
               iconSize={iconSize}
               realPlanDistanceThreshold={realPlanDistanceThreshold}
+              showDirection={showDirection}
+              showRealExistence={showRealExistence}
               onRealPlanDistanceThresholdChange={handleRealPlanDistanceThresholdChange}
               onIconScaleChange={handleIconScaleChange}
               onIconTypeChange={handleIconTypeChange}
               onIconSizeChange={handleIconSizeChange}
-              onResetIconSettings={handleResetSettings}
+              onShowDirectionChange={handleShowDirectionChange}
+              onShowRealExistenceChange={handleShowRealExistenceChange}
+              onResetSettings={handleResetSettings}
             />
           )}
         </StyledDrawer>

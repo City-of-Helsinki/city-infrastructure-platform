@@ -30,6 +30,13 @@ import { useTranslation } from "react-i18next";
 
 const MINIMUM_REAL_PLAN_DISTANCE_THRESHOLD = 0;
 
+/**
+ * Return the input text for a numeric setting. Text that already represents the value is kept,
+ * so that e.g. "1.0" is not rewritten to "1" when the user deletes the last digit of "1.05".
+ */
+const syncNumberInput = (input: string, value: number): string =>
+  Number.parseFloat(input) === value ? input : value.toString();
+
 const StyledAppBar = styled(AppBar)({
   position: "static",
   elevation: 0,
@@ -58,11 +65,15 @@ interface LayerSwitcherProps {
   iconScale: number;
   iconType: string;
   iconSize: IconSize;
+  showDirection: boolean;
+  showRealExistence: boolean;
   onRealPlanDistanceThresholdChange: (scale: number) => void;
   onIconScaleChange: (scale: number) => void;
   onIconTypeChange: (type: string) => void;
   onIconSizeChange: (size: IconSize) => void;
-  onResetIconSettings: () => void;
+  onShowDirectionChange: (show: boolean) => void;
+  onShowRealExistenceChange: (show: boolean) => void;
+  onResetSettings: () => void;
 }
 
 const LayerSwitcher = ({
@@ -74,11 +85,15 @@ const LayerSwitcher = ({
   iconScale,
   iconType,
   iconSize,
+  showDirection,
+  showRealExistence,
   onRealPlanDistanceThresholdChange,
   onIconScaleChange,
   onIconTypeChange,
   onIconSizeChange,
-  onResetIconSettings,
+  onShowDirectionChange,
+  onShowRealExistenceChange,
+  onResetSettings,
 }: LayerSwitcherProps) => {
   const { t } = useTranslation();
   const { basemapConfig, overlayConfig } = mapConfig;
@@ -95,8 +110,13 @@ const LayerSwitcher = ({
 
   // Sync iconScaleInput with iconScale prop when it changes
   React.useEffect(() => {
-    setIconScaleInput(iconScale.toString());
+    setIconScaleInput((prev) => syncNumberInput(prev, iconScale));
   }, [iconScale]);
+
+  // Sync realPlanDistanceThresholdInput with realPlanDistanceThreshold prop when it changes
+  React.useEffect(() => {
+    setRealPlanDistanceThresholdInput((prev) => syncNumberInput(prev, realPlanDistanceThreshold));
+  }, [realPlanDistanceThreshold]);
 
   const renderBasemapGroup = () => {
     const { name, layers } = basemapConfig;
@@ -209,12 +229,20 @@ const LayerSwitcher = ({
       onIconSizeChange(event.target.value as IconSize);
     };
 
+    const handleShowDirectionChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+      onShowDirectionChange(event.target.checked);
+    };
+
+    const handleShowRealExistenceChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+      onShowRealExistenceChange(event.target.checked);
+    };
+
     const handleResetClick = () => {
       setResetDialogOpen(true);
     };
 
     const handleResetConfirm = () => {
-      onResetIconSettings();
+      onResetSettings();
       setResetDialogOpen(false);
     };
 
@@ -244,6 +272,14 @@ const LayerSwitcher = ({
               step: 1,
             }}
             helperText={t("Distances below threshold will not be displayed")}
+          />
+          <FormControlLabel
+            control={<Checkbox checked={showDirection} onChange={handleShowDirectionChange} />}
+            label={t("Display object direction")}
+          />
+          <FormControlLabel
+            control={<Checkbox checked={showRealExistence} onChange={handleShowRealExistenceChange} />}
+            label={t("Display existence of reals for plans")}
           />
         </FormGroup>
         <FormGroup>
@@ -304,10 +340,12 @@ const LayerSwitcher = ({
           aria-labelledby="reset-dialog-title"
           aria-describedby="reset-dialog-description"
         >
-          <DialogTitle id="reset-dialog-title">{t("Reset Icon Settings")}</DialogTitle>
+          <DialogTitle id="reset-dialog-title">{t("Reset Settings")}</DialogTitle>
           <DialogContent>
             <DialogContentText id="reset-dialog-description">
-              {t("Are you sure you want to reset all icon settings to their default values from the server?")}
+              {t(
+                "Are you sure you want to reset the icon, marker and distance threshold settings to their default values?",
+              )}
             </DialogContentText>
           </DialogContent>
           <DialogActions>

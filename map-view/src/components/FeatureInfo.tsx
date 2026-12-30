@@ -139,7 +139,7 @@ const FeatureInfo = ({
             <b>{t("Mount type")}</b>: {mount_type_description_fi}
           </>
         )}
-        {direction && (
+        {typeof direction === "number" && (
           <>
             <br />
             <b>{t("Direction")}</b>: {direction}°

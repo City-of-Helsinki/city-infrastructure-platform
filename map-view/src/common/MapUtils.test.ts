@@ -71,3 +71,20 @@ test("offsets the question mark by half the estimated sign height after its widt
   expect(text.getOffsetY()).toBe(-30);
   expect(unlistenImageChange).toHaveBeenCalledWith(imageChangeListener);
 });
+
+test.each([
+  { showDirection: true, showRealExistence: true, arrows: 1, questionMarks: 1 },
+  { showDirection: false, showRealExistence: true, arrows: 0, questionMarks: 1 },
+  { showDirection: true, showRealExistence: false, arrows: 1, questionMarks: 0 },
+  { showDirection: false, showRealExistence: false, arrows: 0, questionMarks: 0 },
+])(
+  "draws markers by visibility: direction $showDirection, real existence $showRealExistence",
+  ({ showDirection, showRealExistence, arrows, questionMarks }) => {
+    const feature = new OlFeature({ geometry: new Point([0, 0]), direction: 90, real_count: 0 });
+
+    const styles = getSinglePointStyle(feature, false, "/icons/", 0.5, "svg", showDirection, showRealExistence);
+
+    expect(styles.filter((style) => style.getImage() instanceof Icon)).toHaveLength(arrows);
+    expect(styles.filter((style) => style.getText()?.getText() === "?")).toHaveLength(questionMarks);
+  },
+);
