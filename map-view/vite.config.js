@@ -19,6 +19,9 @@ export default defineConfig(() => {
     test: {
       globals: true,
       environment: "jsdom",
+      // Newer Node versions (e.g. 26) define their own global localStorage, which is undefined without
+      // --localstorage-file and hides the jsdom one. Turn it off in the test workers.
+      execArgv: ["--no-experimental-webstorage"],
       setupFiles: "src/setupTests.js",
     },
   };
