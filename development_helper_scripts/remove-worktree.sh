@@ -3,19 +3,21 @@
 #
 # Refuses when the worktree has uncommitted changes, new untracked files, gitignored files that
 # aren't throwaway (e.g. agent_docs/, *.log) or commits that are not on any remote. The files that
-# new-worktree.sh copies in (WTDB_COPIED in worktree-db.sh) count only when they were changed since
-# they were copied. Optionally drops the worktree's own database and deletes the local branch.
+# new-worktree.sh copies in, or did in older versions (WTDB_COPIED and WTDB_FORMERLY_COPIED in
+# worktree-db.sh), count only when they were changed since they were copied. Optionally drops the
+# worktree's own database and deletes the local branch.
 set -euo pipefail
 
 # shellcheck source=worktree-db.sh
 source "$(dirname "$(realpath "$0")")/worktree-db.sh"
 
-# Prints a regex for the 'git status --porcelain' lines of the paths that new-worktree.sh copies in,
-# untracked (??) or ignored (!!, e.g. by a global gitignore); they count as work only when changed.
+# Prints a regex for the 'git status --porcelain' lines of the paths that new-worktree.sh copies in, or
+# did in older versions, untracked (??) or ignored (!!, e.g. by a global gitignore); they count as work
+# only when changed.
 # Group 2 is the path, with a trailing '/' for a folder.
 copied_untracked_re() {
     local item alternatives=()
-    for item in "${WTDB_COPIED[@]}"; do
+    for item in "${WTDB_COPIED[@]}" "${WTDB_FORMERLY_COPIED[@]}"; do
         alternatives+=("$(sed 's/[].[\*^$()+?{}|]/\\&/g' <<<"$item")")
     done
     local IFS='|'
@@ -29,7 +31,7 @@ COPIED_UNTRACKED_RE="$(copied_untracked_re)"
 # counts as work. The folders also match anything under them: with --ignored=matching, git lists the
 # contents of a folder that ignores itself with its own '*' .gitignore (uv's .venv, pytest's and
 # ruff's caches) instead of the folder. Claude Code's .claude/settings.local.json is also disposable
-# here, for when a global gitignore ignores it inside the otherwise untracked .claude/.
+# here; it is ignored by the repository's .gitignore or, on older branches, by a global one.
 # One extended regex per entry, matched against the whole path.
 DISPOSABLE_IGNORED=(
     '(.*/)?(__pycache__|node_modules|\.pytest_cache|\.ruff_cache|\.mypy_cache|\.hypothesis)/.*'
@@ -76,7 +78,8 @@ Options:
 
 Throwaway gitignored files (.env, .venv/, var/, __pycache__/, caches, coverage, node_modules/, *.mo,
 .DS_Store, map-view/build/) and new zips in map-view/.yarn/cache/ don't block removal; other gitignored
-files, such as agent_docs/, do. The files new-worktree.sh copied in (${WTDB_COPIED[*]})
+files, such as agent_docs/, do. The files new-worktree.sh copied in
+(${WTDB_COPIED[*]}, and ${WTDB_FORMERLY_COPIED[*]} in older worktrees)
 block it only when they were changed after they were copied. Commits of a squash-merged branch count
 as unpushed once its remote branch is deleted; use --discard-changes for those.
 
@@ -224,7 +227,7 @@ uncommitted_work() {
     while IFS= read -r line; do
         [[ -n "$line" ]] || continue
         if [[ "$line" =~ $COPIED_UNTRACKED_RE ]]; then
-            ! copy_changed "$dir" "${BASH_REMATCH[2]%/}" || echo "${line} (changed since it was copied in)"
+            ! copy_changed "$dir" "${BASH_REMATCH[2]%/}" || echo "${line} (new, or changed since it was copied in)"
         elif [[ ! "$line" =~ $DISPOSABLE_IGNORED_RE && ! "$line" =~ $THROWAWAY_UNTRACKED_RE ]]; then
             echo "$line"
         fi
