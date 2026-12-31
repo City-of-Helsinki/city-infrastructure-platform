@@ -77,6 +77,18 @@ function loadSavedSettings(config: MapConfig): DisplaySettings {
 }
 
 /**
+ * Save a setting to localStorage. A failed write (e.g. storage is full) is only logged, so that the setting
+ * still takes effect for the current session.
+ */
+function saveSetting(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.error(`Saving setting ${key} failed:`, error);
+  }
+}
+
+/**
  * Load and show the feature requested by the inspect URL parameters
  *
  * @returns The inspected feature, or null if the layer is unknown, the id is invalid or the feature was not found
@@ -242,37 +254,37 @@ const App = () => {
 
   const handleIconScaleChange = (scale: number) => {
     setIconScale(scale);
-    localStorage.setItem(ICON_SCALE_STORAGE_KEY, scale.toString());
+    saveSetting(ICON_SCALE_STORAGE_KEY, scale.toString());
     Map.updateIconSettings(scale, iconType, iconSize);
   };
 
   const handleIconTypeChange = (type: string) => {
     setIconType(type);
-    localStorage.setItem(ICON_TYPE_STORAGE_KEY, type);
+    saveSetting(ICON_TYPE_STORAGE_KEY, type);
     Map.updateIconSettings(iconScale, type, iconSize);
   };
 
   const handleIconSizeChange = (size: IconSize) => {
     setIconSize(size);
-    localStorage.setItem(ICON_SIZE_STORAGE_KEY, size.toString());
+    saveSetting(ICON_SIZE_STORAGE_KEY, size.toString());
     Map.updateIconSettings(iconScale, iconType, size);
   };
 
   const handleRealPlanDistanceThresholdChange = (threshold: number) => {
     setRealPlanDistanceThreshold(threshold);
-    localStorage.setItem(REAL_PLAN_DISTANCE_THRESHOLD_STORAGE_KEY, threshold.toString());
+    saveSetting(REAL_PLAN_DISTANCE_THRESHOLD_STORAGE_KEY, threshold.toString());
     Map.setRealPlanDistanceThreshold(threshold);
   };
 
   const handleShowDirectionChange = (show: boolean) => {
     setShowDirection(show);
-    localStorage.setItem(SHOW_DIRECTION_STORAGE_KEY, show.toString());
+    saveSetting(SHOW_DIRECTION_STORAGE_KEY, show.toString());
     Map.updateMarkerSettings(show, showRealExistence);
   };
 
   const handleShowRealExistenceChange = (show: boolean) => {
     setShowRealExistence(show);
-    localStorage.setItem(SHOW_REAL_EXISTENCE_STORAGE_KEY, show.toString());
+    saveSetting(SHOW_REAL_EXISTENCE_STORAGE_KEY, show.toString());
     Map.updateMarkerSettings(showDirection, show);
   };
 

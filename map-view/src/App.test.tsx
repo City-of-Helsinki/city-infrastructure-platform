@@ -96,6 +96,27 @@ describe("App", () => {
     expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, true);
   });
 
+  it("applies settings to the map even when saving them fails", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage is full", "QuotaExceededError");
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { findByLabelText, getByLabelText } = render(<App />);
+
+      fireEvent.click(await findByLabelText("Display object direction"));
+      expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, true);
+      fireEvent.click(getByLabelText("Display existence of reals for plans"));
+      expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, false);
+      fireEvent.click(getByLabelText("PNG"));
+      expect(Map.updateIconSettings).toHaveBeenLastCalledWith(0.1, "png", 128);
+      expect(consoleError).toHaveBeenCalledTimes(3);
+    } finally {
+      setItem.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
   it("resets the distance threshold to 0", async () => {
     localStorage.setItem("real_plan_distance_threshold", "5");
     const { findByLabelText, getByText } = render(<App />);
