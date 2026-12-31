@@ -20,7 +20,7 @@ const inspectedFeature: Feature = {
   getProperties: () => ({
     id: featureId,
     geometry: new Point([25496040, 6676200]),
-    direction: "",
+    direction: null,
     txt: "inspected feature text",
     value: 0,
     additional_information: "",
@@ -48,6 +48,7 @@ describe("App", () => {
   });
 
   afterEach(() => {
+    localStorage.clear();
     setUrl("/");
   });
 
@@ -57,6 +58,94 @@ describe("App", () => {
     expect(MapConfigAPI.getMapConfig).toHaveBeenCalled();
     expect(Map.initialize).toHaveBeenCalledWith("map", mockMapConfig);
   });
+
+  it("saves marker toggles and restores them on the next load", async () => {
+    const { findByLabelText, unmount } = render(<App />);
+    await waitFor(() => expect(Map.updateMarkerSettings).toHaveBeenCalledWith(true, true));
+    fireEvent.click(await findByLabelText("Display object direction"));
+    expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, true);
+    // Only the changed setting is saved
+    expect(localStorage.getItem("mapview_show_direction")).toBe("false");
+    expect(localStorage.getItem("mapview_show_real_existence")).toBeNull();
+    fireEvent.click(await findByLabelText("Display existence of reals for plans"));
+    expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, false);
+    unmount();
+    vi.mocked(Map.updateMarkerSettings).mockClear();
+
+    const { findByLabelText: findAfterReload, getByLabelText, getByText } = render(<App />);
+    await waitFor(() => expect(Map.updateMarkerSettings).toHaveBeenCalledWith(false, false));
+    expect(await findAfterReload("Display object direction")).not.toBeChecked();
+    expect(getByLabelText("Display existence of reals for plans")).not.toBeChecked();
+
+    fireEvent.click(getByText("Reset to Defaults"));
+    fireEvent.click(getByText("Reset"));
+    expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(true, true);
+    expect(getByLabelText("Display object direction")).toBeChecked();
+    expect(getByLabelText("Display existence of reals for plans")).toBeChecked();
+  });
+
+  it("keeps marker settings changed while the map is initializing", async () => {
+    let resolveInitialize: () => void = () => {};
+    vi.mocked(Map.initialize).mockReturnValueOnce(new Promise<void>((resolve) => (resolveInitialize = resolve)));
+    const { findByLabelText } = render(<App />);
+
+    fireEvent.click(await findByLabelText("Display object direction"));
+    await act(async () => resolveInitialize());
+
+    expect(Map.registerFeatureInfoCallback).toHaveBeenCalled();
+    expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, true);
+  });
+
+  it("applies settings to the map even when saving them fails", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage is full", "QuotaExceededError");
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { findByLabelText, getByLabelText } = render(<App />);
+
+      fireEvent.click(await findByLabelText("Display object direction"));
+      expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, true);
+      fireEvent.click(getByLabelText("Display existence of reals for plans"));
+      expect(Map.updateMarkerSettings).toHaveBeenLastCalledWith(false, false);
+      fireEvent.click(getByLabelText("PNG"));
+      expect(Map.updateIconSettings).toHaveBeenLastCalledWith(0.1, "png", 128);
+      expect(consoleError).toHaveBeenCalledTimes(3);
+    } finally {
+      setItem.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it("resets the distance threshold to 0", async () => {
+    localStorage.setItem("real_plan_distance_threshold", "5");
+    const { findByLabelText, getByText } = render(<App />);
+    const threshold = await findByLabelText("Real-plan distance display threshold (in meters)");
+    expect(threshold).toHaveValue(5);
+
+    fireEvent.click(getByText("Reset to Defaults"));
+    fireEvent.click(getByText("Reset"));
+    expect(threshold).toHaveValue(0);
+    expect(Map.setRealPlanDistanceThreshold).toHaveBeenLastCalledWith(0);
+
+    // Leaving the field empty restores the current value
+    fireEvent.change(threshold, { target: { value: "" } });
+    fireEvent.blur(threshold);
+    expect(threshold).toHaveValue(0);
+  });
+
+  it.each(["Real-plan distance display threshold (in meters)", "Icon Scale"])(
+    "does not rewrite a partly typed decimal in %s",
+    async (label) => {
+      const { findByLabelText } = render(<App />);
+      const input = (await findByLabelText(label)) as HTMLInputElement;
+
+      fireEvent.change(input, { target: { value: "1.05" } });
+      fireEvent.change(input, { target: { value: "1.0" } });
+
+      expect(input.value).toBe("1.0");
+    },
+  );
 
   it("does not enter inspect mode without inspect params", async () => {
     setUrl("/fi/map/?foo=bar");

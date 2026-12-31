@@ -6,7 +6,7 @@ import { LineString, Point } from "ol/geom";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
 import { getUnderlyingLayerFeatures } from "./functions";
-import { Circle as CircleStyle } from "ol/style";
+import { Circle as CircleStyle, Style } from "ol/style";
 import { LayerConfig, MapConfig } from "../models";
 import { mockMapConfig } from "../api/__mocks__/mock-data";
 import Map, { ClusterColor } from "./Map";
@@ -53,6 +53,76 @@ test.each(clusterCases)(
     expect(image.getFill()?.getColor()).toBe(expectedColor);
   },
 );
+
+describe("marker visibility", () => {
+  beforeEach(() => {
+    Map["highLightedFeatureLayer"] = new VectorLayer({ source: new VectorSource() });
+    Map["inspectedFeatureLayer"] = new VectorLayer({ source: new VectorSource() });
+  });
+
+  afterEach(() => {
+    Map.updateMarkerSettings(true, true);
+    Map["clusteredOverlayLayers"] = {};
+  });
+
+  const createPlanStyleFunction = () => {
+    const layer = { ...mockMapConfig.overlayConfig.layers[0], identifier: "device_plan", clustered: true };
+    const mapConfig = { ...mockMapConfig, overlayConfig: { ...mockMapConfig.overlayConfig, layers: [layer] } };
+    Map["mapConfig"] = mapConfig;
+    const [planLayer] = Map["createClusteredOverlayLayerGroup"](mapConfig).getLayersArray();
+    return (planLayer as VectorLayer).getStyleFunction()!;
+  };
+
+  const createCluster = (size: number, direction: number | null = 90) =>
+    new OlFeature({
+      geometry: new Point([0, 0]),
+      features: Array.from(
+        { length: size },
+        () => new OlFeature({ geometry: new Point([0, 0]), device_type_code: "A1", direction, real_count: 0 }),
+      ),
+    });
+
+  it("updates already cached styles of a single plan", () => {
+    const getStyle = createPlanStyleFunction();
+    const cluster = createCluster(1);
+
+    expect(getStyle(cluster, 1)).toHaveLength(3); // icon, arrow, question mark
+    Map.updateMarkerSettings(false, true);
+    expect(getStyle(cluster, 1)).toHaveLength(2);
+    Map.updateMarkerSettings(false, false);
+    expect(getStyle(cluster, 1)).toHaveLength(1);
+    Map.updateMarkerSettings(true, true);
+    expect(getStyle(cluster, 1)).toHaveLength(3);
+  });
+
+  it("does not share cached styles between direction 0 and no direction", () => {
+    const getStyle = createPlanStyleFunction();
+
+    expect(getStyle(createCluster(1, 0), 1)).toHaveLength(3); // icon, arrow, question mark
+    expect(getStyle(createCluster(1, null), 1)).toHaveLength(2);
+  });
+
+  it("uses the normal plan cluster color when real existence is hidden", () => {
+    const getStyle = createPlanStyleFunction();
+    Map.updateMarkerSettings(true, false);
+
+    const [style] = getStyle(createCluster(2), 1) as Style[];
+
+    expect((style.getImage() as CircleStyle).getFill()?.getColor()).toBe(ClusterColor.Plan);
+  });
+
+  it("updates the direction arrow of an already highlighted feature", () => {
+    Map["mapConfig"] = mockMapConfig;
+    const feature = new OlFeature({ geometry: new Point([0, 0]), direction: 90 });
+    feature.setId("overlay-1.1");
+    Map.highlightFeature(feature as never);
+    const getStyle = () => Map["highLightedFeatureLayer"].getStyleFunction()?.(feature, 1);
+
+    expect(getStyle()).toHaveLength(2);
+    Map.updateMarkerSettings(false, true);
+    expect(getStyle()).toHaveLength(1);
+  });
+});
 
 describe("inspect mode", () => {
   const layerConfig = mockMapConfig.overlayConfig.layers[1]; // overlay-2, app_name city_furniture

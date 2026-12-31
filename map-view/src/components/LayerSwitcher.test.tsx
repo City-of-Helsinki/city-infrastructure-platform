@@ -9,6 +9,8 @@ vi.mock("../common/Map");
 const renderLayerSwitcher = (
   visibleOverlays: OverlayVisibility = {},
   onOverlayVisibilityChange: (layerIdentifier: string, visible: boolean) => void = () => {},
+  onShowDirectionChange: (show: boolean) => void = () => {},
+  onShowRealExistenceChange: (show: boolean) => void = () => {},
 ) =>
   render(
     <LayerSwitcher
@@ -20,10 +22,14 @@ const renderLayerSwitcher = (
       iconType="png"
       iconSize={128}
       realPlanDistanceThreshold={0}
+      showDirection={true}
+      showRealExistence={false}
+      onShowDirectionChange={onShowDirectionChange}
+      onShowRealExistenceChange={onShowRealExistenceChange}
       onIconScaleChange={() => {}}
       onIconTypeChange={() => {}}
       onIconSizeChange={() => {}}
-      onResetIconSettings={() => {}}
+      onResetSettings={() => {}}
       onRealPlanDistanceThresholdChange={() => {}}
     />,
   );
@@ -47,4 +53,22 @@ test("toggling an overlay reports the change to the parent", () => {
   const { getByLabelText } = renderLayerSwitcher({ "overlay-1": false, "overlay-2": false }, onOverlayVisibilityChange);
   fireEvent.click(getByLabelText("Overlay 1"));
   expect(onOverlayVisibilityChange).toHaveBeenCalledWith("overlay-1", true);
+});
+
+test("toggling the marker settings reports each change to the parent", () => {
+  const onShowDirectionChange = vi.fn();
+  const onShowRealExistenceChange = vi.fn();
+  const { getByLabelText } = renderLayerSwitcher({}, undefined, onShowDirectionChange, onShowRealExistenceChange);
+  const direction = getByLabelText("Display object direction");
+  const realExistence = getByLabelText("Display existence of reals for plans");
+  expect(direction).toBeChecked();
+  expect(realExistence).not.toBeChecked();
+
+  fireEvent.click(direction);
+  expect(onShowDirectionChange).toHaveBeenCalledWith(false);
+  expect(onShowRealExistenceChange).not.toHaveBeenCalled();
+
+  fireEvent.click(realExistence);
+  expect(onShowRealExistenceChange).toHaveBeenCalledWith(true);
+  expect(onShowDirectionChange).toHaveBeenCalledTimes(1);
 });

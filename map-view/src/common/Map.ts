@@ -177,6 +177,12 @@ class Map {
   private iconSizeOverride: IconSize | null = null;
 
   /**
+   * Marker settings: whether direction arrows and markers of plans without a real are drawn on features
+   */
+  private showDirection: boolean = true;
+  private showRealExistence: boolean = true;
+
+  /**
    * Threshold (in meters) to filter out short real-plan difference lines
    */
   private realPlanDistanceThreshold: number = 0;
@@ -531,7 +537,10 @@ class Map {
       featureType: getFeatureType(feature),
     });
 
-    this.highLightedFeatureLayer.setStyle(getHighlightStyle(feature, this.getCurrentMapConfig()));
+    // A style function, so that the highlight follows display setting changes
+    this.highLightedFeatureLayer.setStyle(() =>
+      getHighlightStyle(feature, this.getCurrentMapConfig(), this.showDirection),
+    );
     this.highLightedFeatureLayer.getSource()?.addFeature(olFeature);
   }
 
@@ -1133,8 +1142,22 @@ class Map {
     this.iconScaleOverride = iconScale;
     this.iconTypeOverride = iconType;
     this.iconSizeOverride = iconSize;
+    this.redrawFeatureLayers();
+  }
 
-    // Clear all style caches and force re-render
+  /**
+   * Update marker settings and refresh all layers
+   */
+  updateMarkerSettings(showDirection: boolean, showRealExistence: boolean) {
+    this.showDirection = showDirection;
+    this.showRealExistence = showRealExistence;
+    this.redrawFeatureLayers();
+  }
+
+  /**
+   * Re-render all layers whose feature styles depend on the display settings
+   */
+  private redrawFeatureLayers() {
     const allLayers = { ...this.clusteredOverlayLayers, ...this.nonClusteredOverlayLayers };
     Object.values(allLayers).forEach((layer) => {
       layer.changed();
@@ -1156,7 +1179,15 @@ class Map {
     const iconUrl = this.getCurrentIconUrl();
     const iconScale = this.getCurrentIconScale();
     const iconType = this.getCurrentIconType();
-    return getSinglePointStyle(feature, useTrafficSignIcons, iconUrl, iconScale, iconType);
+    return getSinglePointStyle(
+      feature,
+      useTrafficSignIcons,
+      iconUrl,
+      iconScale,
+      iconType,
+      this.showDirection,
+      this.showRealExistence,
+    );
   }
 
   private async createBasemapLayerGroup(basemapConfig: LayerConfig) {
@@ -1342,7 +1373,7 @@ class Map {
           const iconUrl = this.getCurrentIconUrl();
           const iconScale = this.getCurrentIconScale();
           const iconType = this.getCurrentIconType();
-          const settingsKey = `${iconUrl}::${iconScale}::${iconType}`;
+          const settingsKey = `${iconUrl}::${iconScale}::${iconType}::${this.showDirection}`;
 
           if (size > 1) {
             return `${size}::${hasPlanWithoutReal}::${settingsKey}`;
@@ -1353,7 +1384,7 @@ class Map {
             const deviceCode = feature.get("device_type_code");
             const direction = feature.getProperties()["direction"];
             if (deviceCode) {
-              return `${deviceCode}::${direction || "0"}::${hasPlanWithoutReal}::${settingsKey}`;
+              return `${deviceCode}::${direction ?? "none"}::${hasPlanWithoutReal}::${settingsKey}`;
             }
           }
           return undefined;
@@ -1394,7 +1425,11 @@ class Map {
 
           if (size === 0) return undefined; // Hide cluster entirely if all its contents are hidden
 
-          const hasPlanWithoutReal = isPlanLayer && visibleFeatures.some((f: FeatureLike) => f.get("real_count") === 0);
+          // False also when the markers of plans without a real are turned off
+          const hasPlanWithoutReal =
+            isPlanLayer &&
+            this.showRealExistence &&
+            visibleFeatures.some((f: FeatureLike) => f.get("real_count") === 0);
           const cacheKey = getStyleCacheKey(visibleFeatures, size, hasPlanWithoutReal);
 
           let styleResult = cacheKey ? styleCache[cacheKey] : undefined;
@@ -1402,14 +1437,10 @@ class Map {
             return styleResult;
           }
 
-          const iconUrl = this.getCurrentIconUrl();
-          const iconScale = this.getCurrentIconScale();
-          const iconType = this.getCurrentIconType();
           if (size > 1) {
             styleResult = getClusterStyle(size, hasPlanWithoutReal);
           } else {
-            const feature = visibleFeatures[0];
-            styleResult = getSinglePointStyle(feature, use_traffic_sign_icons, iconUrl, iconScale, iconType);
+            styleResult = this.getOverlayFeatureStyle(visibleFeatures[0], use_traffic_sign_icons);
           }
 
           if (cacheKey && styleResult) {

@@ -6,7 +6,7 @@ import { Feature } from "../models";
 import { Point } from "ol/geom";
 import { mockMapConfig } from "../api/__mocks__/mock-data";
 
-test("renders feature info", () => {
+const renderFeatureInfo = (direction: number | null) => {
   const mockFeatures: Feature[] = [
     {
       geometry: { type: "Point", coordinates: [1, 1] },
@@ -15,7 +15,7 @@ test("renders feature info", () => {
       getProperties: () => ({
         id: "fcdbbc6f-5903-4574-baa3-fef33a4b0621",
         geometry: new Point([25496040, 6676200, 0]),
-        direction: "DIR-1",
+        direction,
         txt: "sample text",
         value: 10,
         additional_information: "",
@@ -31,7 +31,7 @@ test("renders feature info", () => {
       type: "Feature",
     },
   ];
-  const { getByText } = render(
+  return render(
     <FeatureInfo
       features={mockFeatures}
       mapConfig={mockMapConfig}
@@ -40,7 +40,21 @@ test("renders feature info", () => {
       onSelectFeatureHighLight={() => undefined}
     />,
   );
+};
+
+test("renders feature info", () => {
+  const { getByText } = renderFeatureInfo(90);
   const featureInfoTitle = getByText("Overlay 1");
   expect(featureInfoTitle).toBeInTheDocument();
   expect(getByText("Unused plan")).toBeInTheDocument();
+});
+
+test.each([0, 90])("shows direction %d", (direction) => {
+  const { container } = renderFeatureInfo(direction);
+  expect(container).toHaveTextContent(`Direction: ${direction}°`);
+});
+
+test("hides the direction row when the feature has no direction", () => {
+  const { container } = renderFeatureInfo(null);
+  expect(container).not.toHaveTextContent("Direction");
 });

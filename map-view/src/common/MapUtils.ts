@@ -136,7 +136,7 @@ function getPlanWithoutRealStyle(icon?: Icon): Style {
   return new Style({ text });
 }
 
-export function getHighlightStyle(feature: Feature, mapConfig: MapConfig) {
+export function getHighlightStyle(feature: Feature, mapConfig: MapConfig, showDirection: boolean = true) {
   const { traffic_sign_icons_url, icon_type, icon_scale, overlayConfig } = mapConfig;
   const props = feature.getProperties();
   const dtCode = props.device_type_code;
@@ -157,7 +157,7 @@ export function getHighlightStyle(feature: Feature, mapConfig: MapConfig) {
     baseStyles = toStyleArray(highLightStyle);
   }
 
-  const arrowStyle = getDirectionArrowStyle(feature, icon_scale);
+  const arrowStyle = showDirection ? getDirectionArrowStyle(feature, icon_scale) : undefined;
   if (arrowStyle) {
     // Add the arrow style to the end of the array, ensuring it's on top.
     baseStyles.push(arrowStyle);
@@ -252,9 +252,11 @@ export function getSinglePointStyle(
   traffic_sign_icons_url: string,
   icon_scale: number,
   icon_type: string,
+  showDirection: boolean = true,
+  showRealExistence: boolean = true,
 ) {
   const isIcon = use_traffic_sign_icons && !!feature.get("device_type_code");
-  const isPlanWithoutReal = feature.get("real_count") === 0;
+  const showPlanWithoutReal = showRealExistence && feature.get("real_count") === 0;
   const initialStyleResult = isIcon
     ? getIconStyle(
         traffic_sign_icons_url,
@@ -268,12 +270,12 @@ export function getSinglePointStyle(
 
   const finalStyles: Style[] = toStyleArray(initialStyleResult);
 
-  const arrowStyle = getDirectionArrowStyle(feature, icon_scale);
+  const arrowStyle = showDirection ? getDirectionArrowStyle(feature, icon_scale) : undefined;
   if (arrowStyle) {
     finalStyles.push(arrowStyle);
   }
 
-  if (isPlanWithoutReal) {
+  if (showPlanWithoutReal) {
     const imageStyle = isIcon ? finalStyles[0].getImage() : undefined;
     const icon = imageStyle instanceof Icon ? imageStyle : undefined;
     finalStyles.push(getPlanWithoutRealStyle(icon));
