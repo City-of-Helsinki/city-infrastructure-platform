@@ -363,7 +363,8 @@ for a ticket, e.g. for a parallel Claude Code session, each with its own databas
   `cityinfra/local_settings.py`, points `.env` at the database `cip-liik-<n>` and creates the virtualenv
   (`uv sync --frozen`) on the same Python interpreter as the main folder's `.venv`. `--create-db` creates the
   database empty, `--copy-db` copies the main database. A new ticket branch that already exists locally or on
-  origin is refused; use `--review`.
+  origin is refused; use `--review`. An item is not copied if the branch tracks it or anything in it, so once
+  `.claude/` is tracked, an untracked `.claude/settings.local.json` is not copied either.
 - `remove-worktree.sh` removes a worktree only when nothing would be lost, and with `--drop-db` also drops its
   database (never the main folder's). The worktree's `var/`, `map-view/build/` and other throwaway files go
   with it, but other gitignored files such as `agent_docs/` block the removal, as do copied-in files changed

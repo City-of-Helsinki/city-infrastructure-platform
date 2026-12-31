@@ -144,6 +144,7 @@ filterwarnings = [
     "ignore:The FORMS_URLFIELD_ASSUME_HTTPS transitional setting is deprecated.:django.utils.deprecation.RemovedInDjango60Warning",
 ]
 norecursedirs = [
+    ".claude",
     ".git",
     ".github",
     ".idea",
