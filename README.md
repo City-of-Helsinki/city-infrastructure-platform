@@ -359,11 +359,14 @@ pytest --create-db
 for a ticket, e.g. for a parallel Claude Code session, each with its own database:
 
 - `new-worktree.sh` fetches from origin (`--no-fetch` skips it), creates the folder `../cip-LIIK-<n>` with a
-  new branch (or `--review <branch>` for an existing one), copies `CLAUDE.md`, `.claude/`, `.env` and
-  `cityinfra/local_settings.py`, points `.env` at the database `cip-liik-<n>` and creates the virtualenv
-  (`uv sync --frozen`) on the same Python interpreter as the main folder's `.venv`. `--create-db` creates the
-  database empty, `--copy-db` copies the main database. A new ticket branch that already exists locally or on
-  origin is refused; use `--review`.
+  new branch (or `--review <branch>` for an existing one), copies `.env` and `cityinfra/local_settings.py`,
+  points `.env` at the database `cip-liik-<n>` and creates the virtualenv (`uv sync --frozen`) on the same
+  Python interpreter as the main folder's `.venv`. `--create-db` creates the database empty, `--copy-db`
+  copies the main database. A new ticket branch that already exists locally or on origin is refused; use
+  `--review`. `CLAUDE.md` and `.claude/` come from the branch: an older branch has no Claude Code rules until
+  `master` is merged into it. A personal `.claude/settings.local.json` is not copied. A worktree made by an
+  older version of the script has untracked copies of `CLAUDE.md` and `.claude/`, which make git refuse that
+  merge: move them out of the worktree first, and put back only `.claude/settings.local.json` if you need it.
 - `remove-worktree.sh` removes a worktree only when nothing would be lost, and with `--drop-db` also drops its
   database (never the main folder's). The worktree's `var/`, `map-view/build/` and other throwaway files go
   with it, but other gitignored files such as `agent_docs/` block the removal, as do copied-in files changed

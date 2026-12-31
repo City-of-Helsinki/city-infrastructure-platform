@@ -89,3 +89,5 @@ var/
 venv/
 *.xml
 agent_docs/
+.claude/settings.local.json
+.claude/worktrees/

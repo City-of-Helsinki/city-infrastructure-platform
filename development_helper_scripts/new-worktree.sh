@@ -211,9 +211,9 @@ create_review_worktree() {
 # --- Setup steps after the worktree exists ----------------------------------
 # These run inside 'if', where 'set -e' is off, so each step returns 1 itself on failure.
 
-# Copies <item> from the main folder into <target>, leaving out Claude Code's .claude/worktrees/.
+# Copies <item> from the main folder into <target>, keeping its path.
 copy_item() {
-    tar -C "$MAIN_DIR" --exclude=.claude/worktrees -cf - "$1" | tar -C "$2" -xf -
+    tar -C "$MAIN_DIR" -cf - "$1" | tar -C "$2" -xf -
 }
 
 # Copies WTDB_COPIED and .env from the main folder, skipping what the branch tracks itself. Also

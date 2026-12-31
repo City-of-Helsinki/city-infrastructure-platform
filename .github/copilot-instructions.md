@@ -2,7 +2,7 @@
 
 ## Testing Standards
 - **Framework**: Always use `pytest` for generating and running tests.
-- **Execution**: Always run tests using `pytest` directly (never `python -m pytest`), always including the `--reuse-db` flag to optimize performance.
+- **Execution**: Always run tests using `pytest` directly (never `python -m pytest`), always including the `--reuse-db` flag to optimize performance. After editing an existing migration or switching branches, add `--create-db` to the first run, because `--reuse-db` alone keeps the old schema.
 - **Style**: Prefer functional tests and fixtures over class-based unit tests where appropriate.
 - **Factory Pattern**: Always use existing factory classes (e.g., `AdditionalSignPlanFactory`, `TrafficSignRealFactory`) instead of `Model.objects.create()` when creating test data. Only use direct model instantiation (e.g., `Model()` constructor) when testing validation with `full_clean()` before saving.
 - **Pytest fixtures**: If a test requires fixtures, then always prefer `pytest-django` and `pytest` utility fixtures if they are applicable. If several modules under the same tree use similar always-on fixtures, consider moving them to a `conftest.py` file at the appropriate level.

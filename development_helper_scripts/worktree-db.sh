@@ -15,7 +15,12 @@ WTDB_SCRIPT_DIR="$(dirname "$WTDB_SCRIPT")"
 FOLDER_PREFIX="cip-"
 # The local files new-worktree.sh copies from the main folder into a worktree, besides .env (which it
 # rewrites, so remove-worktree.sh treats it as throwaway). A trailing '/' marks a folder.
-WTDB_COPIED=(CLAUDE.md .claude/ cityinfra/local_settings.py)
+WTDB_COPIED=(cityinfra/local_settings.py)
+# Files that older versions of new-worktree.sh copied in, before they were added to git. Only
+# remove-worktree.sh uses this, for worktrees that still have the copies. Once those are gone, remove it
+# together with its uses in copied_untracked_re and usage, and relevant_diff_lines, which only handles
+# .claude/ (copy_changed can then check diff's output directly).
+WTDB_FORMERLY_COPIED=(CLAUDE.md .claude/)
 # The database Django uses when DATABASE_URL is not set (cityinfra/settings.py).
 WTDB_DEFAULT_DB_NAME="city-infrastructure-platform"
 # The only DATABASE_URL form these scripts handle: no quotes, query string, comment or 'export'.
